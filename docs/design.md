@@ -1,0 +1,77 @@
+# Chipgrove design notes
+
+Status as of the prototype (2026-10-15). Exact numbers live in `data/chipgrove-data.xlsx`.
+
+## Core rules
+
+- **Grid and parts.** Parts are tetromino-like shapes placed on a grid. Ports sit on specific cells: solid circles are outputs, dashed circles are inputs, double squares are storage slots.
+- **Connections.**
+  - An output port touching a matching input port feeds it directly.
+  - Otherwise a tube is drawn from an output to an input.
+  - Tubes may not cross. Relay poles merge and split lines of one material.
+- **Miners** must sit within 2 cells of their field.
+  - Puzzles: speed is fixed per material.
+  - Big map: speed grows with how many field cells are in reach.
+- **Factories** wait for their full recipe, then produce one item.
+- **Storage** slots take the material of the first thing connected to them, hold 50 items, and act as both input and output. An empty, unconnected slot forgets its material.
+
+## Material chains
+
+| Chain | Flow |
+|---|---|
+| Bits | bit → BYTE LATCH (8) → byte |
+| Music | note → SUSTAIN (2) → long note; long note ×2 + byte → SID 6581 → SID tune |
+| Pixels | pixel ×8 + byte → CHAR GEN → char; pixel ×21 + byte ×3 → SPRITE GEN → sprite |
+| Chars | char ×4 → PETSCII ART → PETSCII art |
+| Sprites | sprite ×4 → ANIMATOR → animated sprite; SPRITE DIGGER mines sprites directly (expensive) |
+| Colour | colour ×2 + char → COLOR RAM → multicolour char; colour ×3 + sprite → MULTICOLOR → multicolour sprite |
+
+Fields: Binary Forest (bits), Music Grove (notes), Pixel Quarry (pixels, sprites), Palette Lake (colours).
+
+## Puzzle mode
+
+- **Solving:** a level is solved when every user input has received at least one item. User amounts are ignored; factory amounts still apply.
+- **Tubes:** at most 3. Using 0 is HARDCORE, 1–2 NORMAL, 3 CASUAL.
+- **Score:**
+  - +1 per working part (relays excluded)
+  - +5 per spared tube
+  - +1 per spared relay
+  - +10 for a layout different from the designer's saved solution
+- **Hints:** a part with an unconnected port is dimmed, and that port shows a pulsing `!`.
+
+## Big map
+
+- **Map:** 32×32, panned with the middle mouse button, by dragging empty ground or with a finger; zoomed with the wheel or a pinch.
+- **Drawer:**
+  - drag a part out to buy it;
+  - drag a part back, or right-click it, to sell it for half price.
+- **Tubes:** $100 each; $50 back when one is removed.
+- **Orders** pay per item delivered, show FULL! when complete, then leave. New materials unlock as total earnings grow.
+
+## Sound
+
+- **Clock:** every production event lands on a 16th-note grid at 120 BPM.
+- **Miners** tick the rhythm with a fixed pitch per part.
+- **Factories:**
+  - SUSTAIN and SID play an 8-note tune, with harmony lines for the second and third copy;
+  - byte latches hold a background pad;
+  - sprite factories play a long wobble that filters every other sound until the next sprite.
+- **Progression:** a shared 4-bar chord progression keeps everything in key.
+
+## Roadmap ideas
+
+1. **Circuit traces.** Material transport laid cell by cell at 90° and 45°, without crossings except at vias. Tubes become the expensive last resort.
+2. **Machine puzzle sets.** Separate campaigns with their own parts whitelist:
+   - PET: bits, bytes, pixels, chars, PETSCII;
+   - C64: adds sound, sprites, colour;
+   - Amiga: adds samples and MOD music, bitplanes.
+3. **Leaks and bugs (big map).**
+   - **Leaks:** a part with a full output buffer and nothing taking from it leaks small critters: pixels, notes, bytes, chars. They wander the gaps between cells and fade out.
+   - **Monsters:** two of the same kind meet and merge into a bigger one: a glitch, a monster, a distorted note, a glitched char. Monsters occasionally chew on parts and tubes.
+   - **Fighting back:** a click kills one. Dragging one to empty ground could pop it into a new resource patch.
+4. **Field depletion.** Fields slowly run dry, pushing expansion, which pairs with fog of war and unlockable map chunks.
+5. **Two-sided boards.** Vias as holes where goods drop through to the reverse side, which has its own layout and its own parts.
+
+## Known balance issues
+
+The Recipes sheet shows negative margins for CHAR GEN, SPRITE GEN and PETSCII ART at current item values. Raising char, sprite and PETSCII values, or lowering the byte value, is the obvious fix.

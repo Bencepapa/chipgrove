@@ -1,0 +1,1605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chipgrove (prototype)</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Silkscreen&display=swap" rel="stylesheet">
+<style>
+/* Layout: a C64 light-blue border frames one blue "screen"; puzzles use board + side column, the big map takes the full width */
+:root{
+  --frame:#7869C4;
+  --screen:#40318D;
+  --deep:#2A1F6E;
+  --ink:#C9C2FF;
+  --dim:#9A90E0;
+  --hi:#FFFFFF;
+  --ok:#AAFF66;
+  --bad:#FF7777;
+  --display:"Silkscreen",ui-monospace,Menlo,monospace;
+  --body:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+html,body{height:auto;min-height:100%}
+[hidden]{display:none!important}
+body{background:var(--frame);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}
+.screen{max-width:1040px;margin:0 auto;background:var(--screen);padding:16px;display:flex;flex-direction:column;gap:14px}
+.screen.tycoon{max-width:1400px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px}
+h1{font-family:var(--display);font-weight:400;font-size:30px;line-height:1;margin:0;color:var(--hi);letter-spacing:.04em;text-wrap:balance}
+.boot{font-size:12px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin:6px 0 0}
+.hdr-r{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
+.levels,.modes{display:flex;flex-wrap:wrap;gap:6px}
+.modes{padding-right:8px;border-right:2px solid var(--deep)}
+button{font:inherit;cursor:pointer;border:0}
+button:disabled{opacity:.45;cursor:not-allowed}
+.lv,.mode,.mtab{font-family:var(--display);font-size:12px;background:var(--deep);color:var(--ink);padding:7px 10px;letter-spacing:.04em}
+.lv[aria-current="true"],.mtab[aria-pressed="true"]{background:var(--ink);color:var(--screen)}
+.mode{background:var(--hi);color:var(--screen)}
+.mode[aria-pressed="true"]{background:var(--ok)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.tycoon .main{grid-template-columns:minmax(0,1fr)}
+.tycoon aside{display:none}
+@media (max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+#stage{min-width:0;position:relative;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+#viewport{max-width:100%;align-self:stretch}
+#cv{display:block;touch-action:none;user-select:none;-webkit-user-select:none;max-width:100%}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;align-self:stretch}
+#status{font-size:13px;color:var(--ink);min-height:1.5em;flex:1 1 200px;min-width:0}
+#status.bad{color:var(--bad)} #status.ok{color:var(--ok)}
+.ctls{display:flex;gap:4px;flex-wrap:wrap}
+.ctl,.btn{background:var(--deep);color:var(--ink);padding:5px 9px;font-size:12px;font-variant-numeric:tabular-nums}
+.ctl[aria-pressed="true"]{background:var(--ink);color:var(--screen)}
+#solvedBar{align-self:stretch;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#1C1452;border:2px solid var(--ok);padding:10px 12px}
+#scoreTxt{font-size:13px;min-width:0;flex:1 1 240px;font-variant-numeric:tabular-nums}
+#scoreTxt b{color:var(--hi)}
+.solvedT{font-family:var(--display);color:var(--ok);font-size:15px;margin-right:6px}
+#nextBtn{font-family:var(--display);background:var(--ok);color:var(--screen);padding:8px 16px;font-size:15px}
+aside{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--deep);padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card h2{font-family:var(--display);font-weight:400;font-size:14px;letter-spacing:.06em;color:var(--hi);margin:0}
+.card p{margin:0;max-width:65ch}
+details.card summary{font-family:var(--display);font-size:14px;letter-spacing:.06em;color:var(--hi);cursor:pointer}
+#tyHelp{align-self:stretch}
+#tyHelp .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0}
+ul.rec{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+ul.rec li{display:flex;flex-direction:column;gap:2px}
+ul.rec b{font-weight:600;color:var(--hi);font-size:12px;letter-spacing:.04em}
+.chip{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:var(--c)}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+ul.how{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+/* editor */
+label.f,.f{display:flex;flex-direction:column;gap:4px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+input[type=text],input[type=number],textarea,select{font:inherit;font-size:13px;letter-spacing:0;text-transform:none;background:var(--screen);color:var(--hi);border:1px solid var(--frame);padding:5px 7px;box-sizing:border-box;max-width:100%}
+input[type=text],textarea{width:100%}
+textarea{resize:vertical;min-height:3.2em}
+.brushes,.presets{display:flex;flex-wrap:wrap;gap:4px}
+.brushes button,.presets button{background:var(--screen);color:var(--c,var(--ink));padding:6px 9px;font-size:12px;border:1px solid transparent;text-transform:none;letter-spacing:0}
+.brushes button[aria-pressed="true"]{border-color:var(--hi);background:#4E3FA8}
+.presets button{font-family:var(--display);min-width:30px}
+.swatches{display:flex;flex-wrap:wrap;gap:4px}
+.swatches button{width:26px;height:26px;background:var(--c,var(--screen));border:2px solid transparent;color:var(--ink);font-size:11px;padding:0;text-transform:none;letter-spacing:0}
+.swatches button[data-color="auto"]{width:auto;padding:0 8px}
+.swatches button[aria-pressed="true"]{border-color:var(--hi);outline:2px solid #150F3F;outline-offset:-4px}
+.step{display:flex;align-items:center;gap:2px}
+.step button{background:var(--screen);color:var(--hi);width:26px;height:26px;padding:0;font-size:14px}
+.step output{min-width:24px;text-align:center;font-variant-numeric:tabular-nums;color:var(--hi);text-transform:none;letter-spacing:0;font-size:13px}
+.inline{flex-direction:row;align-items:center;justify-content:space-between}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{padding:7px 10px}
+.btn.go{background:var(--ok);color:var(--screen)}
+.btn.warn{color:var(--bad)}
+.btn[aria-pressed="true"]{background:var(--ink);color:var(--screen)}
+.plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.prow{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 8px;align-items:center;background:var(--screen);padding:6px}
+.prow.sel{outline:2px solid var(--ok);outline-offset:-2px}
+.prow canvas{grid-row:span 2;width:44px;height:44px;background:#352879}
+.pn{min-width:0;font-size:12px;color:var(--hi);font-weight:600;overflow-wrap:anywhere}
+.pn small{display:block;color:var(--dim);font-size:11px;font-weight:400}
+.pact{grid-column:2 / 4;display:flex;gap:4px;flex-wrap:wrap}
+.pact button{background:var(--deep);color:var(--ink);font-size:11px;padding:4px 8px}
+.pe{display:flex;flex-direction:column;gap:8px;background:var(--screen);padding:10px;border:2px solid var(--ok)}
+.pehead{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--hi);font-size:13px;min-width:0}
+#peGrid{width:176px;height:176px;touch-action:manipulation;cursor:pointer;display:block}
+.hint{font-size:12px;color:var(--dim)}
+.warn{color:var(--bad);font-size:12px}
+.portlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:12px}
+.portlist li{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.portlist .tag{min-width:72px;color:var(--hi);font-variant-numeric:tabular-nums}
+.portlist input[type=number]{width:62px}
+</style>
+
+</head>
+<body>
+<div class="screen">
+  <header>
+    <div>
+      <h1>CHIPGROVE</h1>
+      <p class="boot">**** chipgrove prototype **** 38911 basic bytes free</p>
+    </div>
+    <div class="hdr-r">
+      <div class="modes"><button class="mtab" id="mPuzzle" aria-pressed="true">Puzzles</button><button class="mtab" id="mTycoon" aria-pressed="false">Big map</button></div>
+      <nav class="levels" id="levels" aria-label="Levels"></nav>
+      <button class="mode" id="modeBtn" aria-pressed="false">Edit level</button>
+    </div>
+  </header>
+  <div class="main">
+    <div id="stage">
+      <div id="viewport"><canvas id="cv" aria-label="Factory board"></canvas></div>
+      <div id="solvedBar" hidden>
+        <div id="scoreTxt"></div>
+        <button id="nextBtn">Next →</button>
+      </div>
+      <div class="bar">
+        <div id="status" role="status"></div>
+        <div class="ctls">
+          <button class="ctl" id="sp1" aria-pressed="true">1×</button>
+          <button class="ctl" id="sp2" aria-pressed="false">2×</button>
+          <button class="ctl" id="sp4" aria-pressed="false">4×</button>
+          <button class="ctl" id="sndBtn" aria-pressed="true">Sound on</button>
+          <button class="ctl" id="reset">Clear board</button>
+          <button class="ctl" id="tyRecenter" hidden>Recenter</button>
+          <button class="ctl" id="tyHelpBtn" aria-pressed="false" aria-controls="tyHelp" hidden>? Help</button>
+          <button class="ctl" id="tyNew" hidden>New map</button>
+        </div>
+      </div>
+      <section class="card" id="tyHelp" hidden>
+        <div class="cols">
+          <div>
+            <h2>Controls</h2>
+            <ul class="how">
+              <li>The drawer at the bottom is the shop. Drag a part onto the map to buy it; you pay when you drop it.</li>
+              <li>Drag a part back onto the drawer, or right-click it on the map, to sell it for half price. Its tubes are removed and pay back $50 each.</li>
+              <li>Right-click while dragging cancels.</li>
+              <li>Drag from a solid output port to a dashed input to lay a tube ($100). Cutting a tube pays back $50. Touching ports connect for free.</li>
+              <li>Tap a part to rotate it, or press R while dragging. Tap a tube to cut it.</li>
+              <li>Storage (small $200, big $500) holds 50 items per square slot. Every slot is an input and an output at once. It takes the material of whatever you connect first, and forgets it once it’s empty and disconnected.</li>
+              <li>Move the map by dragging empty ground, holding the middle mouse button, or dragging with a finger. Scroll or pinch to zoom.</li>
+            </ul>
+          </div>
+          <div>
+            <h2>Orders and money</h2>
+            <ul class="how">
+              <li>Orders are the white parts. They pay for every item they receive, so a steady line keeps cash coming in.</li>
+              <li>When every input is full the order turns grey, shows FULL! and leaves a few seconds later.</li>
+              <li>Orders ask for rarer materials as you earn: long notes at $120, chars and PETSCII art at $400, SID tunes, sprites and animated sprites at $1000.</li>
+              <li>Miners need their field within 2 cells. Pixel miners and sprite diggers both work the Pixel Quarry; color miners work the Palette Lake. The more field cells they reach, the faster they mine: 1 cell is one item every 1.5 s, 4 cells every 0.5 s, 6 or more every 0.25 s. Rarer fields lie further from the centre.</li>
+            </ul>
+          </div>
+          <div>
+            <h2>Parts</h2>
+            <ul class="rec" id="tyParts"></ul>
+          </div>
+        </div>
+      </section>
+    </div>
+    <aside>
+      <div id="playPanel" style="display:contents">
+        <section class="card">
+          <p class="eyebrow" id="lvNum">Level 1</p>
+          <h2 id="lvTitle"></h2>
+          <p id="lvBrief"></p>
+          <p class="hint" id="lvTubes"></p>
+        </section>
+        <section class="card">
+          <h2>Parts</h2>
+          <ul class="rec" id="recipes"></ul>
+        </section>
+        <details class="card">
+          <summary>How to play and scoring</summary>
+          <ul class="how">
+            <li>Fit the parts from the bin together so every input on every white user gets fed.</li>
+            <li>Miners must sit within 2 cells of their field. An output port touching a matching input feeds it directly.</li>
+            <li>Otherwise drag from a solid output port to a dashed input to lay a tube. Tubes may not cross; route them through relay poles. A relay can take several incoming tubes of the same material and split them out again.</li>
+            <li>Tap a part to rotate it. Tap a tube to cut it. Drop a part on the bin, or right-click it, to take it back. Right-click while dragging cancels.</li>
+          </ul>
+          <ul class="how">
+            <li>+1 for every working part on the board. A part only works when all its inputs are fed and its output reaches a user. A part with a port still waiting for a connection is dimmed, and that port shows a ! badge. Relay poles don’t count.</li>
+            <li>+5 for every tube you spare out of the 3 allowed. No tubes is hardcore, 1–2 normal, 3 casual.</li>
+            <li>+1 for every relay pole left in the bin</li>
+            <li>+10 for a working layout that differs from the designer’s</li>
+          </ul>
+          <p class="hint">Your layout is saved per level. Keep improving it after it’s solved.</p>
+        </details>
+      </div>
+      <section class="card" id="editor" hidden>
+        <p class="eyebrow" id="edNum">Editing level 1</p>
+        <label class="f">Title<input type="text" id="edTitle" maxlength="24"></label>
+        <label class="f">Briefing<textarea id="edBrief" rows="3" maxlength="240"></textarea></label>
+        <div class="f">Board tool
+          <div class="row"><button class="btn" data-edtool="paint" aria-pressed="true">Paint fields</button><button class="btn" data-edtool="place" aria-pressed="false">Build solution</button></div>
+        </div>
+        <div class="brushes" id="brushes">
+          <button data-b="bit" style="--c:#8CF25A" aria-pressed="true">Binary Forest</button>
+          <button data-b="note" style="--c:#FF4FA3" aria-pressed="false">Music Grove</button>
+          <button data-b="sprite" style="--c:#FFC94A" aria-pressed="false">Pixel Quarry</button>
+          <button data-b="color" style="--c:#3FE0C5" aria-pressed="false">Palette Lake</button>
+          <button data-b="" aria-pressed="false">erase</button>
+        </div>
+        <div id="solBox" hidden>
+          <p class="hint">Place parts from the bin and wire them up. The board runs so you can watch it work. Tap a part once to edit its shape and ports, again to rotate it.</p>
+          <div class="row" style="margin-top:6px"><button class="btn go" id="edSaveSol">Save as solution</button><button class="btn" id="edClearBoard">Clear board</button></div>
+        </div>
+        <p class="hint" id="edSolInfo"></p>
+        <div class="f inline">Tubes allowed
+          <div class="step"><button id="tubeDec" aria-label="Fewer tubes">−</button><output id="edTubes">∞</output><button id="tubeInc" aria-label="More tubes">+</button></div>
+        </div>
+        <h2 style="margin-top:6px">Parts in the bin</h2>
+        <ul class="plist" id="edParts"></ul>
+        <div class="row">
+          <select id="edAddSel" aria-label="Part to add"></select>
+          <button class="btn" id="edAdd">Add part</button>
+        </div>
+        <div id="partEd" hidden></div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn go" id="edTest">Play level</button>
+          <button class="btn" id="edClear">Clear fields</button>
+          <button class="btn" id="edNew">New level</button>
+          <button class="btn warn" id="edDel">Delete level</button>
+        </div>
+        <label class="f" style="margin-top:6px">Level code<textarea id="edCode" rows="3" spellcheck="false"></textarea></label>
+        <div class="row">
+          <button class="btn" id="edCopy">Copy code</button>
+          <button class="btn" id="edLoad">Load code into this level</button>
+          <button class="btn warn" id="edRestore">Restore default levels</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+(()=>{
+let N=8;
+const GAP=0.42, SPD=3.2, BASE=40;
+const FONT='"IBM Plex Mono", ui-monospace, monospace', DFONT='"Silkscreen", ui-monospace, monospace';
+const C={board:'#352879',grid:'#43369A',tray:'#2A1F6E',trayHead:'#9A90E0',
+  miner:'#6C5EB5',factory:'#251B63',user:'#1C1452',relay:'#2A1F6E',outline:'#B3A9F5',itemBg:'#1C1452',
+  ok:'#AAFF66',bad:'#FF7777',white:'#FFFFFF',dim:'#9A90E0'};
+const MATS={
+  bit:{name:'bit',color:'#8CF25A'},
+  byte:{name:'byte',color:'#FFFFFF'},
+  note:{name:'note',color:'#FF4FA3'},
+  long:{name:'long note',color:'#FF9F43'},
+  sid:{name:'SID tune',color:'#B9A2FF'},
+  pixel:{name:'pixel',color:'#E0A46A'},
+  char:{name:'char',color:'#7FD8FF'},
+  sprite:{name:'sprite',color:'#FFC94A'},
+  petscii:{name:'PETSCII art',color:'#FF5A5A'},
+  anim:{name:'animated sprite',color:'#FFB98A'},
+  color:{name:'color',color:'#3FE0C5'},
+  mchar:{name:'multicolor char',color:'#FF9EE6'},
+  msprite:{name:'multicolor sprite',color:'#FFF59A'},
+};
+const MAT_KEYS=Object.keys(MATS);
+const SEAMS=['bit','note','sprite','color'];   // Binary Forest, Music Grove, Pixel Quarry (the old Glyph Field became Pixel Quarry)
+const SEAM_NAME={bit:'Binary Forest',note:'Music Grove',char:'Pixel Quarry',sprite:'Pixel Quarry',color:'Palette Lake'};
+// the 16 C64 colours (black left out so items stay visible on the dark ground)
+const C64PAL=['#FFFFFF','#880000','#AAFFEE','#CC44CC','#00CC55','#0000AA','#EEEE77','#DD8855','#664400','#FF7777','#333333','#777777','#AAFF66','#0088FF','#BBBBBB'];
+const LEGACY={charMiner:'pixelMiner',spritePacker:'spriteGen'};
+const MINE_PERIOD={bit:.5,note:.75,pixel:.25,sprite:1,color:.75};
+const MINE_MUL={bit:1,note:1,pixel:.5,sprite:2,color:1};   // big map: speed relative to the reach-based period   // multiples of a 16th note at 120 BPM (0.125 s)
+const KIND_LABEL={miner:'Miner',factory:'Factory',user:'User',relay:'Relay pole',storage:'Storage'};
+const STORE_CAP=50;
+const FPAL=['#E04848','#3D7BE0','#2FB35A','#F2B233','#9B4FE0','#F07A2A','#21B8C4','#E05AA8'];
+const FPAL_NAME=['red','blue','green','yellow','purple','orange','teal','pink'];
+const EDGE='#150F3F';
+const SQ2=[[0,0],[1,0],[0,1],[1,1]];
+const PRESETS={
+  I:[[0,0],[0,1],[0,2],[0,3]], O:SQ2, T:[[0,0],[1,0],[2,0],[1,1]], S:[[1,0],[2,0],[0,1],[1,1]], Z:[[0,0],[1,0],[1,1],[2,1]],
+  L:[[0,0],[0,1],[0,2],[1,2]], J:[[1,0],[1,1],[1,2],[0,2]], '1':[[0,0]], '2':[[0,0],[1,0]], '3':[[0,0],[1,0],[2,0]], V:[[0,0],[0,1],[1,1]],
+};
+const LIB={
+  bitMiner:{kind:'miner',name:'BIT MINER',cells:[[0,0]],ports:[{c:0,io:'out'}],mine:'bit'},
+  noteMiner:{kind:'miner',name:'NOTE MINER',cells:[[0,0],[1,0]],ports:[{c:1,io:'out'}],mine:'note'},
+  pixelMiner:{kind:'miner',name:'PIXEL MINER',cells:[[0,0],[1,0]],ports:[{c:1,io:'out'}],mine:'sprite',out:'pixel'},
+  spriteMiner:{kind:'miner',name:'SPRITE DIGGER',cells:[[0,0],[1,0]],ports:[{c:1,io:'out'}],mine:'sprite',out:'sprite'},
+  charGen:{kind:'factory',name:'CHAR GEN',cells:[[0,0],[1,0],[2,0],[2,1]],ports:[{c:0,io:'in',mat:'pixel',need:8},{c:1,io:'in',mat:'byte',need:1},{c:3,io:'out'}],outMat:'char'},
+  byteLatch:{kind:'factory',name:'BYTE LATCH',cells:[[0,0],[1,0],[2,0],[1,1]],ports:[{c:0,io:'in',mat:'bit',need:8},{c:2,io:'out'}],outMat:'byte'},
+  sustain:{kind:'factory',name:'SUSTAIN',cells:[[1,0],[2,0],[0,1],[1,1]],ports:[{c:2,io:'in',mat:'note',need:2},{c:1,io:'out'}],outMat:'long'},
+  sidChip:{kind:'factory',name:'SID 6581',cells:[[0,0],[0,1],[0,2],[1,2]],ports:[{c:0,io:'in',mat:'long',need:2},{c:1,io:'in',mat:'byte',need:1},{c:3,io:'out'}],outMat:'sid'},
+  spriteGen:{kind:'factory',name:'SPRITE GEN',cells:[[1,0],[1,1],[1,2],[0,2]],ports:[{c:0,io:'in',mat:'pixel',need:21},{c:1,io:'in',mat:'byte',need:3},{c:3,io:'out'}],outMat:'sprite'},
+  colorMiner:{kind:'miner',name:'COLOR MINER',cells:[[0,0],[1,0]],ports:[{c:1,io:'out'}],mine:'color'},
+  colorRam:{kind:'factory',name:'COLOR RAM',cells:[[1,0],[2,0],[0,1],[1,1]],ports:[{c:2,io:'in',mat:'char',need:1},{c:1,io:'in',mat:'color',need:2},{c:3,io:'out'}],outMat:'mchar'},
+  multiSprite:{kind:'factory',name:'MULTICOLOR',cells:[[0,0],[1,0],[2,0],[1,1]],ports:[{c:0,io:'in',mat:'sprite',need:1},{c:2,io:'in',mat:'color',need:3},{c:3,io:'out'}],outMat:'msprite'},
+  animator:{kind:'factory',name:'ANIMATOR',cells:[[0,0],[1,0],[2,0],[3,0]],ports:[{c:0,io:'in',mat:'sprite',need:4},{c:3,io:'out'}],outMat:'anim'},
+  petsciiArt:{kind:'factory',name:'PETSCII ART',cells:[[0,0],[1,0],[1,1],[2,1]],ports:[{c:0,io:'in',mat:'char',need:2},{c:3,io:'in',mat:'char',need:2},{c:2,io:'out'}],outMat:'petscii'},
+  relay:{kind:'relay',name:'RELAY POLE',cells:[[0,0]],ports:[{c:0,io:'relay'}]},
+  storeS:{kind:'storage',name:'SMALL STORAGE',cells:[[0,0],[1,0]],ports:[{c:0,io:'store'},{c:1,io:'store'}]},
+  storeL:{kind:'storage',name:'BIG STORAGE',cells:SQ2,ports:[{c:0,io:'store'},{c:1,io:'store'},{c:2,io:'store'},{c:3,io:'store'}]},
+  cpu:{kind:'user',name:'6510 CPU',cells:SQ2,ports:[{c:0,io:'in',mat:'byte',need:20}]},
+  speaker:{kind:'user',name:'SPEAKER',cells:SQ2,ports:[{c:0,io:'in',mat:'long',need:16}]},
+  jukebox:{kind:'user',name:'JUKEBOX',cells:SQ2,ports:[{c:0,io:'in',mat:'sid',need:8}]},
+  artDisk:{kind:'user',name:'ART DISK',cells:SQ2,ports:[{c:0,io:'in',mat:'mchar',need:10}]},
+  gameCart:{kind:'user',name:'GAME CART',cells:SQ2,ports:[{c:0,io:'in',mat:'msprite',need:6}]},
+  demo:{kind:'user',name:'DEMO SCENE',cells:SQ2,ports:[{c:0,io:'in',mat:'anim',need:6}]},
+  vic:{kind:'user',name:'VIC-II',cells:SQ2,ports:[{c:0,io:'in',mat:'sprite',need:8},{c:3,io:'in',mat:'char',need:12}]},
+  bbs:{kind:'user',name:'BBS',cells:SQ2,ports:[{c:0,io:'in',mat:'petscii',need:8}]},
+  c64:{kind:'user',name:'C64',cells:SQ2,ports:[{c:0,io:'in',mat:'byte',need:8},{c:1,io:'in',mat:'sid',need:4},{c:2,io:'in',mat:'sprite',need:4},{c:3,io:'in',mat:'char',need:8}]},
+};
+/* big-map economy */
+const PRICE={bitMiner:15,noteMiner:25,pixelMiner:25,spriteMiner:150,byteLatch:40,sustain:40,sidChip:90,charGen:40,spriteGen:90,petsciiArt:50,animator:120,colorMiner:30,colorRam:60,multiSprite:120,relay:5,storeS:200,storeL:500};
+const TUBE_COST=100, TUBE_REFUND=50;
+// big map: every tube that disappears (cut, sold with its part, broken by a move) pays back half
+function refundTubes(n,x,y){if(mode!=='tycoon'||!n||!tyc)return;const r=n*TUBE_REFUND;tyc.money+=r;tycDirty=true;if(x!=null)floats.push({x,y,text:'+$'+r,t:1.2,col:C.ok})}
+function midOf(e){return e.pts[Math.floor(e.pts.length/2)]}
+const VAL={bit:.2,note:.2,byte:2,long:1,char:1,sid:8,sprite:7,petscii:3,anim:40,pixel:.1,color:.3,mchar:6,msprite:14};
+const NEED_RANGE={bit:[100,200],note:[100,200],byte:[40,100],long:[40,100],char:[40,120],sid:[20,50],sprite:[20,50],petscii:[30,80],anim:[10,25],mchar:[20,60],msprite:[10,30]};
+const TIER_AT=[0,120,400,1000];
+const TIER_MATS=[['byte'],['byte','long'],['byte','long','char','petscii'],['byte','long','char','petscii','sid','sprite','anim','mchar','msprite']];
+const TIER_NAME=['bytes','long notes','chars and PETSCII art','SID tunes, sprites and multicolor graphics'];
+const USER_NAME={byte:'CPU',long:'SPEAKER',char:'TERMINAL',sid:'JUKEBOX',sprite:'VIC-II',petscii:'BBS',anim:'DEMO SCENE',mchar:'ART DISK',msprite:'GAME CART'};
+const MULTI_NAMES=['HOME MICRO','ARCADE','DEMO PARTY','BBS','GAME DEV','COPY PARTY'];
+const GROUPS=[
+  {name:'BITS',col:'#8CF25A',keys:['bitMiner','byteLatch']},
+  {name:'NOTES',col:'#FF4FA3',keys:['noteMiner','sustain','sidChip']},
+  {name:'PIXELS',col:'#FFC94A',keys:['pixelMiner','charGen','petsciiArt','spriteGen','spriteMiner','animator']},
+  {name:'COLORS',col:'#3FE0C5',keys:['colorMiner','colorRam','multiSprite']},
+  {name:'TOOLS',col:'#9A90E0',keys:['relay','storeS','storeL']},
+];
+
+const clone=o=>JSON.parse(JSON.stringify(o));
+const rid=()=>'p'+Math.random().toString(36).slice(2,8);
+function fromLib(k,count){const d=clone(LIB[k]);d.id=rid();d.count=count;return d}
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+const DEFAULT_LEVELS=[
+  {title:'BITS TO BYTES',brief:'The 6510 is starving. Harvest 0s and 1s from the Binary Forest, latch them into bytes and feed the CPU.',
+   deps:[['bit',0,0,3,1],['bit',0,1,1,1],['bit',6,6,2,2]],
+   tray:{bitMiner:3,byteLatch:2,relay:2,cpu:1}},
+  {title:'NOTE SUSTAIN',brief:'Pick note fruit in the Music Grove and hold notes into long notes for the speaker.',
+   deps:[['note',0,2,1,3],['note',6,0,2,1],['note',7,1,1,1]],
+   tray:{noteMiner:3,sustain:2,relay:2,speaker:1}},
+  {title:'SID TUNES',brief:'The SID 6581 mixes long notes with a byte of control data into a tune. Bits and notes both have to flow to the jukebox.',
+   deps:[['bit',0,0,2,1],['bit',0,1,1,1],['note',6,7,2,1],['note',7,6,1,1],['note',7,3,1,1]],
+   tray:{bitMiner:2,noteMiner:3,byteLatch:1,sustain:2,sidChip:1,relay:3,jukebox:1}},
+  {"title":"PIXELS","brief":"Dig pixels from the Pixel Quarry. CHAR GEN turns 8 pixels and a byte into a char; SPRITE GEN turns 21 pixels and 3 bytes into a sprite. The VIC-II wants both.","deps":[["bit",7,0,1,2],["sprite",0,2,1,2]],"maxTubes":3,"parts":[{"kind":"miner","name":"BIT MINER","cells":[[0,0]],"ports":[{"c":0,"io":"out"}],"mine":"bit","id":"p4bit","count":1},{"kind":"miner","name":"PIXEL MINER","cells":[[0,0],[1,0]],"ports":[{"c":1,"io":"out"}],"mine":"sprite","out":"pixel","id":"p4pix","count":2},{"kind":"factory","name":"BYTE LATCH","cells":[[0,0],[1,0],[2,0],[1,1]],"ports":[{"c":0,"io":"in","mat":"bit","need":8},{"c":2,"io":"out"}],"outMat":"byte","id":"p4lat","count":1},{"kind":"factory","name":"CHAR GEN","cells":[[0,0],[1,0],[2,0],[2,1]],"ports":[{"c":0,"io":"in","mat":"pixel","need":8},{"c":1,"io":"in","mat":"byte","need":1},{"c":3,"io":"out"}],"outMat":"char","id":"p4chg","count":1},{"kind":"factory","name":"SPRITE GEN","cells":[[1,0],[1,1],[1,2],[0,2]],"ports":[{"c":0,"io":"in","mat":"pixel","need":21},{"c":1,"io":"in","mat":"byte","need":3},{"c":3,"io":"out"}],"outMat":"sprite","id":"p4spg","count":1},{"kind":"relay","name":"RELAY POLE","cells":[[0,0]],"ports":[{"c":0,"io":"relay"}],"id":"p4rel","count":2},{"kind":"user","name":"VIC-II","cells":[[0,0],[1,0],[0,1],[1,1]],"ports":[{"c":0,"io":"in","mat":"sprite","need":8},{"c":3,"io":"in","mat":"char","need":12}],"id":"p4vic","count":1}],"solution":{"layout":{"p":[["p4bit",6,0,[[0,0]],0],["p4lat",4,0,[[2,1],[1,1],[0,1],[1,0]],0],["p4chg",3,2,[[0,0],[1,0],[2,0],[2,1]],0],["p4pix",1,2,[[0,0],[1,0]],0],["p4pix",0,4,[[0,0],[1,0]],0],["p4spg",2,4,[[0,0],[1,0],[2,0],[2,1]],0],["p4vic",5,5,[[0,0],[1,0],[0,1],[1,1]],0]],"e":[[1,1,5,1,"byte"],[2,2,6,1,"char"]]},"tubes":2,"sig":""}},
+  {"title":"READY.","brief":"Boot the whole machine. One C64 wants bytes, SID tunes, sprites and chars on four separate inputs. Dig sprites straight out of the Pixel Quarry, and turn pixels into chars with the CHAR GEN. Space is tight: make parts touch.","deps":[["bit",0,0,1,1],["bit",7,7,1,1],["note",7,0,1,1],["sprite",0,7,1,1],["sprite",4,0,1,1]],"maxTubes":3,"parts":[{"kind":"miner","name":"BIT MINER","cells":[[0,0]],"ports":[{"c":0,"io":"out"}],"mine":"bit","id":"pqmzxoe","count":2},{"kind":"miner","name":"NOTE MINER","cells":[[0,0],[1,0]],"ports":[{"c":1,"io":"out"}],"mine":"note","id":"phfi84q","count":2},{"kind":"miner","name":"PIXEL MINER","cells":[[0,0],[1,0]],"ports":[{"c":1,"io":"out"}],"mine":"sprite","id":"pa8zq8c","count":2,"out":"pixel"},{"kind":"miner","name":"SPRITE DIGGER","cells":[[0,0],[1,0]],"ports":[{"c":1,"io":"out"}],"mine":"sprite","id":"pqlhlvo","count":1,"out":"sprite"},{"kind":"factory","name":"BYTE LATCH","cells":[[0,0],[1,0],[2,0],[1,1]],"ports":[{"c":0,"io":"in","mat":"bit","need":8},{"c":2,"io":"out"}],"outMat":"byte","id":"pniw4k4","count":2},{"kind":"factory","name":"CHAR GEN","cells":[[0,0],[1,0],[2,0],[2,1]],"ports":[{"c":0,"io":"in","mat":"pixel","need":8},{"c":1,"io":"in","mat":"byte","need":1},{"c":3,"io":"out"}],"outMat":"char","id":"p5chg","count":1},{"kind":"factory","name":"SUSTAIN","cells":[[1,0],[2,0],[0,1],[1,1]],"ports":[{"c":2,"io":"in","mat":"note","need":2},{"c":1,"io":"out"}],"outMat":"long","id":"p7oo6yb","count":1},{"kind":"factory","name":"SID 6581","cells":[[0,0],[0,1],[0,2],[1,2]],"ports":[{"c":0,"io":"in","mat":"long","need":2},{"c":1,"io":"in","mat":"byte","need":1},{"c":3,"io":"out"}],"outMat":"sid","id":"pyxtfx6","count":1},{"kind":"relay","name":"RELAY POLE","cells":[[0,0]],"ports":[{"c":0,"io":"relay"}],"id":"pyfzzau","count":3},{"kind":"user","name":"C64","cells":[[0,0],[1,0],[0,1],[1,1]],"ports":[{"c":0,"io":"in","mat":"sprite","need":4},{"c":1,"io":"in","mat":"sid","need":4},{"c":2,"io":"in","mat":"byte","need":8},{"c":3,"io":"in","mat":"char","need":8}],"id":"p5rf874","count":1}]},
+];
+function migratePart(p){ // old Glyph Field / char miner / sprite packer rules -> pixel chain
+  if(p.kind==='miner'&&p.mine==='char'){p.mine='sprite';p.out='pixel';if(p.name==='CHAR MINER')p.name='PIXEL MINER'}
+  if(p.kind==='miner'&&p.mine==='sprite'&&!p.out){p.out='sprite';if(p.name==='PIXEL DIGGER')p.name='SPRITE DIGGER'}
+  if(p.kind==='factory'&&p.outMat==='sprite'&&p.ports.some(q=>q.io==='in'&&q.mat==='char')){
+    p.ports.forEach(q=>{if(q.io!=='in')return;if(q.mat==='char'){q.mat='pixel';q.need=21}else if(q.mat==='byte')q.need=3});if(p.name==='SPRITE PACKER')p.name='SPRITE GEN'}
+  if(p.kind==='factory'&&p.outMat==='petscii')p.ports.forEach(q=>{if(q.io==='in'&&q.mat==='char'&&q.need<2)q.need=2});
+  return p}
+function normalizeLevel(L){
+  if(!Array.isArray(L.parts)){L.parts=[];const t=L.tray||{};for(const k in t){const kk=LEGACY[k]||k;if(LIB[kk]&&t[k]>0)L.parts.push(fromLib(kk,t[k]))}}
+  L.parts.forEach(migratePart);
+  if(Array.isArray(L.deps))L.deps.forEach(d=>{if(d[0]==='char')d[0]='sprite'});
+  delete L.tray;if(typeof L.maxTubes!=='number'||L.maxTubes<0||L.maxTubes>3)L.maxTubes=3;if(!Array.isArray(L.deps))L.deps=[];
+  L.title=L.title||'UNTITLED';L.brief=L.brief||'';L.uid=L.uid||rid();return L;
+}
+const freshDefaults=()=>clone(DEFAULT_LEVELS).map((L,i)=>{L.uid='lvl'+(i+1);return normalizeLevel(L)});
+let LEVELS=freshDefaults();
+{const s=ls.get('bitfoundry8.levels',null);if(Array.isArray(s)&&s.length)LEVELS=s.map((L,i)=>{if(!L.uid&&i<5)L.uid='lvl'+(i+1);return normalizeLevel(L)})}
+function saveLevels(){ls.set('bitfoundry8.levels',LEVELS)}
+
+const $=id=>document.getElementById(id);
+const cv=$('cv'), stage=$('stage'), vp=$('viewport'), mainCtx=cv.getContext('2d');
+let ctx=mainCtx;
+let W=0,H=0,cs=50,ts=16,slots=[],groupLabels=[],trayTop=0;
+let TYPES={};
+let level=0,pieces=[],byId=new Map(),occ=new Map(),edges=[],links=[],inv={},deps=new Map(),nextId=1,speed=1;
+let drag=null,hover=null,editing=false,brush='bit',clock=0,selPart=null,peTool='shape',edTool='paint';
+let mode='puzzle',tyc=null,floats=[],solvedNow=false,barKey='',tycDirty=false,zoom=1,camX=0,camY=0,pinch=null,lastHoverSlot=null;
+const ptrs=new Map();
+let unlocked=Math.max(1,parseInt(ls.get('bitfoundry8.unlocked',1),10)||1);
+const curL=()=>LEVELS[level];
+const isPuzzle=()=>mode==='puzzle';
+const showNums=()=>mode==='tycoon'||editing;
+
+/* ---------- part definitions -> runtime types ---------- */
+function minerOut(d){const f=SEAMS.includes(d.mine)?d.mine:'bit';if(f==='sprite')return d.out==='pixel'?'pixel':'sprite';return f}
+function prep(d,norm=true,auto=0){
+  const T=clone(d);T.key=d.id;
+  T.color=d.kind==='factory'?FPAL[Number.isInteger(d.color)?d.color:auto%8]:d.kind==='miner'?MATS[minerOut(d)].color:d.kind==='user'?'#FFFFFF':d.kind==='storage'?'#8E96B3':C.relay;
+  if(T.kind==='relay'){T.cells=[[0,0]];T.ports=[{c:0,io:'relay'}]}
+  if(norm&&T.cells.length){const mx=Math.min(...T.cells.map(c=>c[0])),my=Math.min(...T.cells.map(c=>c[1]));T.cells=T.cells.map(([x,y])=>[x-mx,y-my])}
+  if(T.kind==='miner'){T.mine=SEAMS.includes(T.mine)?T.mine:'bit';T.outMat=minerOut(d);T.period=MINE_PERIOD[T.outMat]||.5}
+  if(T.kind==='factory'){T.outMat=MATS[T.outMat]?T.outMat:'byte';T.time=T.time||0.5}
+  T.ports=(T.ports||[]).filter(p=>p.c>=0&&p.c<T.cells.length);
+  T.ports.forEach(p=>{if(p.io==='out')p.mat=T.outMat;if(p.io==='in'){p.mat=MATS[p.mat]?p.mat:'bit';p.need=Math.max(1,p.need|0||1)}});
+  T.outs=T.ports.map((p,i)=>p.io==='out'||p.io==='relay'?i:-1).filter(i=>i>=0);
+  T.ins=T.ports.map((p,i)=>p.io==='in'?i:-1).filter(i=>i>=0);
+  T.stores=T.ports.map((p,i)=>p.io==='store'?i:-1).filter(i=>i>=0);
+  T.outIdx=T.outs.length?T.outs[0]:-1;
+  T.short=(T.kind==='relay'||T.kind==='storage'||(T.kind==='miner'&&T.cells.length<2))?'':String(T.name||'').split(/\s+/)[0].slice(0,5).toUpperCase();
+  return T;
+}
+function rebuildDefs(){TYPES={};inv={};let fi=0;for(const d of curL().parts){TYPES[d.id]=prep(d,true,d.kind==='factory'?fi++:0);if(d.count>0)inv[d.id]=d.count}layout()}
+function setTycoonDefs(){TYPES={};inv={};let fi=0;for(const k in PRICE)TYPES[k]=prep({...clone(LIB[k]),id:k},true,LIB[k].kind==='factory'?fi++:0);for(const id in tyc.userDefs)TYPES[id]=prep(tyc.userDefs[id]);layout()}
+const needOf=(T,i)=>(mode==='tycoon'||T.kind!=='user')?T.ports[i].need:1;
+
+/* ---------- sound: every production event lands on a 16th-note grid ---------- */
+const STEP=0.125, SCALE=[0,2,4,7,9];                // 120 BPM sixteenths, C major pentatonic (fits every key change below)
+const SND_BASE={bit:72,byte:60,note:60,long:60,sid:48,char:84,sprite:0,petscii:79,anim:67,pixel:0,color:88,mchar:79,msprite:0};
+const BAR=STEP*16;                                   // one bar = 2 s
+const SECTION=[0,0,5,-5];                            // shared progression: home, home, up a fourth, down a fourth, repeat
+const sectionShift=t=>SECTION[Math.floor(t/BAR+1e-6)%SECTION.length];
+// factory tunes (semitones above the root): do-do-mi-do-re-do-mi-do and two lines that harmonise with it
+const TUNES=[[0,0,4,0,2,0,4,0],[4,4,7,4,5,4,7,4],[7,7,12,7,9,7,11,7]];
+const PAD_TONES=[0,7,4,12];                          // chord tones for the 1st, 2nd, 3rd… byte latch pad
+let AC=null,master=null,modFilter=null,noiseBuf=null,soundOn=ls.get('bitfoundry.sound',true);
+const MOD_OPEN=16000;
+// sprite-factory wobble pattern: LFO rate in Hz (2 = quarter notes at 120 BPM) and pitch offset in semitones; each impulse advances one step
+const WOB=[{r:2,n:0},{r:4,n:0},{r:6,n:3},{r:8,n:5},{r:4,n:7},{r:2,n:3},{r:8,n:0},{r:6,n:-2}];
+const slotUse=new Map();
+function ensureAudio(){
+  if(!soundOn)return;
+  if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.16;
+    const comp=AC.createDynamicsCompressor();master.connect(comp);comp.connect(AC.destination);
+    modFilter=AC.createBiquadFilter();modFilter.type='lowpass';modFilter.Q.value=6;modFilter.frequency.value=MOD_OPEN;modFilter.connect(master);
+    noiseBuf=AC.createBuffer(1,Math.floor(AC.sampleRate*.25),AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch(e){AC=null;return}}
+  if(AC.state==='suspended')AC.resume().catch(()=>{});
+}
+const mtof=m=>440*Math.pow(2,(m-69)/12);
+function sfx(mat,deg,make){
+  if(!soundOn||!AC||AC.state!=='running')return;
+  const t=Math.ceil((AC.currentTime+.02)/STEP)*STEP,key=t.toFixed(3);
+  const u=slotUse.get(key)||{n:0};if(u.n>=6||(u[mat]||0)>=2)return;u.n++;u[mat]=(u[mat]||0)+1;slotUse.set(key,u);
+  if(slotUse.size>80)for(const k of slotUse.keys())if(+k<AC.currentTime)slotUse.delete(k);
+  const g=AC.createGain();g.connect(modFilter||master);   // every voice runs through the shared filter the sprite wobble modulates
+  const env=(a,peak,dur)=>{g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(.0008,t+dur)};
+  if(mat==='pixel'){ // tiny hi-hat tick
+    const s=AC.createBufferSource();s.buffer=noiseBuf;const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=6500;
+    s.connect(f);f.connect(g);env(.001,.28,.035);s.start(t);s.stop(t+.06);return}
+  if(mat==='sprite'){ // noisy snare-like hit
+    const s=AC.createBufferSource();s.buffer=noiseBuf;const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=make?1800:3200;f.Q.value=1.2;
+    s.connect(f);f.connect(g);env(.002,make?.9:.5,make?.22:.08);s.start(t);s.stop(t+.25);return}
+  const f0=mtof(SND_BASE[mat]+SCALE[deg%5]+12*(Math.floor(deg/5)%2));
+  const o=AC.createOscillator();
+  o.type={bit:'square',byte:'square',note:'triangle',long:'triangle',sid:'sawtooth',char:'sawtooth',petscii:'square',anim:'triangle',color:'sine',mchar:'sawtooth'}[mat]||'square';
+  o.frequency.setValueAtTime(f0,t);
+  let out=o;
+  if(mat==='sid'||mat==='char'){const lp=AC.createBiquadFilter();lp.type='lowpass';lp.Q.value=mat==='sid'?8:2;
+    lp.frequency.setValueAtTime(mat==='sid'?2400:3000,t);lp.frequency.exponentialRampToValueAtTime(mat==='sid'?220:900,t+(mat==='sid'?.45:.1));o.connect(lp);out=lp}
+  if(mat==='mchar'){[1,1.5,1.25,2].forEach((m,k)=>o.frequency.setValueAtTime(f0*m,t+k*.045))}
+  if(mat==='anim'){[1,1.25,1.5,2,1.5,1.25].forEach((m,k)=>o.frequency.setValueAtTime(f0*m,t+k*.05))} // 4-frame flicker arpeggio
+  if(mat==='petscii'){o.frequency.setValueAtTime(f0*1.25,t+.03);o.frequency.setValueAtTime(f0*1.5,t+.06);o.frequency.setValueAtTime(f0*2,t+.09)} // quick rising arpeggio
+  if(mat==='byte'){o.frequency.setValueAtTime(f0*2,t+.04);o.frequency.setValueAtTime(f0*1.5,t+.08)} // fixed 8-bit arpeggio on this part's pitch
+  if(mat==='long'){const v=AC.createOscillator(),vg=AC.createGain();v.frequency.value=6;vg.gain.value=f0*.012;v.connect(vg);vg.connect(o.frequency);v.start(t);v.stop(t+.6)}
+  out.connect(g);
+  const dur={bit:.06,note:.18,char:.09,byte:.16,long:.5,sid:.5,petscii:.14,anim:.32,color:.08,mchar:.2}[mat]||.1;
+  env(.004,{bit:.35,note:.6,char:.3,byte:.5,long:.55,sid:.7,petscii:.3,anim:.45,color:.3,mchar:.35}[mat]||.4,dur);
+  o.start(t);o.stop(t+dur+.05);
+}
+/* each miner/factory owns one fixed pitch for its whole life; parts making the same material get different pitches */
+const DEG_ORDER=[0,2,4,7,9,1,3,5,6,8];
+function assignDeg(p){const T=TYPES[p.t];if(!T||!T.outMat){p.deg=0;return}
+  const used=new Set(pieces.filter(q=>q!==p&&q.deg!=null&&TYPES[q.t]&&TYPES[q.t].outMat===T.outMat).map(q=>q.deg));
+  p.deg=DEG_ORDER.find(d=>!used.has(d));if(p.deg==null)p.deg=p.id%10}
+function wobble(p){
+  if(!soundOn||!AC||AC.state!=='running'||!modFilter)return;
+  const t=Math.ceil((AC.currentTime+.02)/STEP)*STEP;
+  // last as long as the gap between this factory's sprites (smoothed, snapped to the grid); the next sprite cuts it
+  if(p.wobLast!=null){const gap=t-p.wobLast;if(gap>0&&gap<20)p.wobGap=p.wobGap?p.wobGap*.5+gap*.5:gap}
+  p.wobLast=t;
+  const dur=Math.max(STEP*4,Math.min(STEP*96,Math.round((p.wobGap||STEP*16)/STEP)*STEP))+STEP*2;
+  p.wob=((p.wob==null?-1:p.wob)+1)%WOB.length;const w=WOB[p.wob];
+  if(p.wobNode){const o=p.wobNode;try{o.g.gain.cancelScheduledValues(t);o.g.gain.setTargetAtTime(0,t,.03);o.dg.gain.cancelScheduledValues(t);o.dg.gain.setTargetAtTime(0,t,.03);
+    o.osc.forEach(x=>x.stop(t+.25))}catch(e){}}
+  const f0=mtof(36+SCALE[p.deg%5]+w.n);
+  const o1=AC.createOscillator(),o2=AC.createOscillator();o1.type='sawtooth';o2.type='square';o1.frequency.value=f0;o2.frequency.value=f0*1.006;
+  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.Q.value=12;lp.frequency.value=650;
+  const lfo=AC.createOscillator();lfo.type='sine';lfo.frequency.value=w.r;
+  const lg=AC.createGain();lg.gain.value=520;lfo.connect(lg);lg.connect(lp.frequency);
+  // the same LFO sweeps the shared filter, so every other part wobbles along
+  const dg=AC.createGain();dg.gain.setValueAtTime(0,t);dg.gain.linearRampToValueAtTime(3800,t+.12);dg.gain.setValueAtTime(3800,t+dur-.35);dg.gain.linearRampToValueAtTime(0,t+dur);
+  lfo.connect(dg);dg.connect(modFilter.frequency);
+  modFilter.frequency.cancelScheduledValues(t);modFilter.frequency.setTargetAtTime(4800,t,.06);modFilter.frequency.setTargetAtTime(MOD_OPEN,t+dur-.2,.25);
+  const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.42,t+.06);g.gain.setValueAtTime(.42,t+dur-.4);g.gain.linearRampToValueAtTime(0,t+dur);
+  o1.connect(lp);o2.connect(lp);lp.connect(g);g.connect(master);
+  const osc=[o1,o2,lfo];osc.forEach(x=>{x.start(t);x.stop(t+dur+.05)});
+  p.wobNode={g,dg,osc};
+}
+const gridT=()=>Math.ceil((AC.currentTime+.02)/STEP)*STEP;
+const voiceOf=p=>Math.max(0,DEG_ORDER.indexOf(p.deg));
+function trackGap(p,t){if(p.sndLast!=null){const g=t-p.sndLast;if(g>0&&g<20)p.sndGap=p.sndGap?p.sndGap*.5+g*.5:g}p.sndLast=t;return p.sndGap||BAR}
+function cutVoices(p,t){for(const n of p.voices||[]){try{if(n.start>=t-1e-4)n.o.stop(t);else{n.g.gain.cancelScheduledValues(t);n.g.gain.setTargetAtTime(0,t,.04);n.o.stop(t+.25)}}catch(e){}}p.voices=[]}
+// SUSTAIN / SID factories: play their tune once per item, spread over the time until the next one
+function melody(p,mat){
+  if(!soundOn||!AC||AC.state!=='running'||!modFilter)return;
+  const t=gridT(),gap=trackGap(p,t),L=gap>=STEP*14?STEP*2:STEP;
+  cutVoices(p,t);
+  const v=voiceOf(p),tune=TUNES[v%TUNES.length],base=(mat==='sid'?48:60)+(v>=TUNES.length?12:0);
+  for(let i=0;i<tune.length;i++){const nt=t+i*L,f=mtof(base+tune[i]+sectionShift(nt));
+    const o=AC.createOscillator(),g=AC.createGain();o.type=mat==='sid'?'sawtooth':'triangle';o.frequency.value=f;let out=o;
+    if(mat==='sid'){const lp=AC.createBiquadFilter();lp.type='lowpass';lp.Q.value=7;lp.frequency.setValueAtTime(2600,nt);lp.frequency.exponentialRampToValueAtTime(380,nt+L);o.connect(lp);out=lp}
+    out.connect(g);g.connect(modFilter);
+    const pk=mat==='sid'?.3:.36;g.gain.setValueAtTime(0,nt);g.gain.linearRampToValueAtTime(pk,nt+.01);g.gain.exponentialRampToValueAtTime(.001,nt+L*.95);
+    o.start(nt);o.stop(nt+L);p.voices.push({o,g,start:nt})}
+}
+// BYTE LATCH: a low background pad held until the next byte, following the shared progression
+function pad(p){
+  if(!soundOn||!AC||AC.state!=='running'||!modFilter)return;
+  const t=gridT(),gap=trackGap(p,t),dur=Math.max(STEP*4,Math.min(STEP*96,Math.round(gap/STEP)*STEP))+STEP*2;
+  cutVoices(p,t);
+  const root=36+PAD_TONES[voiceOf(p)%PAD_TONES.length];
+  const g=AC.createGain(),lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=800;lp.Q.value=1;
+  lp.connect(g);g.connect(modFilter);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.2,t+.25);g.gain.setValueAtTime(.2,Math.max(t+.3,t+dur-.4));g.gain.linearRampToValueAtTime(0,t+dur);
+  [['square',1],['sawtooth',1.004]].forEach(([type,mul])=>{const o=AC.createOscillator();o.type=type;
+    o.frequency.setValueAtTime(mtof(root+sectionShift(t))*mul,t);
+    for(let bt=(Math.floor(t/BAR)+1)*BAR;bt<t+dur;bt+=BAR)o.frequency.setValueAtTime(mtof(root+sectionShift(bt))*mul,bt);
+    o.connect(lp);o.start(t);o.stop(t+dur+.05);p.voices.push({o,g,start:t})});
+}
+function soundFor(p,T,it,make){if(p.deg==null)assignDeg(p);
+  if(make&&(it.mat==='sprite'||it.mat==='msprite'))wobble(p);
+  else if(make&&(it.mat==='long'||it.mat==='sid'))melody(p,it.mat);
+  else if(make&&it.mat==='byte')pad(p);
+  else sfx(it.mat,p.deg,make)}
+
+/* ---------- helpers ---------- */
+const K=(x,y)=>x+','+y;
+const bbox=cells=>{let w=0,h=0;for(const c of cells){w=Math.max(w,c[0]+1);h=Math.max(h,c[1]+1)}return{w,h}};
+function rot(cells){const r=cells.map(([x,y])=>[-y,x]);const mx=Math.min(...r.map(c=>c[0])),my=Math.min(...r.map(c=>c[1]));return r.map(([x,y])=>[x-mx,y-my])}
+function mk(mat){let g='';const pc=()=>(Math.random()*C64PAL.length)|0;
+  if(mat==='color')g=String(pc());else if(mat==='mchar')g=[(Math.random()*9)|0,pc(),pc(),pc()].join(',');else if(mat==='msprite')g=[(Math.random()*5)|0,pc(),pc(),pc()].join(',');else if(mat==='bit')g=Math.random()<.5?'0':'1';else if(mat==='byte')g=((Math.random()*256)|0).toString(16).toUpperCase().padStart(2,'0');else if(mat==='char')g=String((Math.random()*9)|0);else if(mat==='sprite')g=String((Math.random()*5)|0);else if(mat==='sid')g=String((Math.random()*6)|0);else if(mat==='anim'){const a=(Math.random()*5)|0;g=[a,(a+1)%5,(a+2)%5,(a+1)%5].join(',')}else if(mat==='petscii')g=[0,1,2,3].map(()=>(Math.random()*9)|0).join(',');return{mat,g,s:0}}
+function portAt(p,cx,cy){const ci=p.cells.findIndex(c=>p.x+c[0]===cx&&p.y+c[1]===cy);return TYPES[p.t].ports.findIndex(pt=>pt.c===ci)}
+function portCell(p,i){const c=p.cells[TYPES[p.t].ports[i].c];return[p.x+c[0],p.y+c[1]]}
+function portCenter(pid,i){const [x,y]=portCell(byId.get(pid),i);return[x+.5,y+.5]}
+const inEdge=(p,i)=>edges.find(e=>e.tp===p.id&&e.ti===i);
+const outEdges=(p,i)=>edges.filter(e=>e.fp===p.id&&e.fi===i);
+function relayMat(p){const e=edges.find(e=>(e.tp===p.id)||(e.fp===p.id));return e?e.mat:null}
+function rebuildOcc(){
+  occ.clear();for(const p of pieces)for(const c of p.cells)occ.set(K(p.x+c[0],p.y+c[1]),p);
+  if(mode==='tycoon')for(const p of pieces)if(TYPES[p.t].kind==='miner'){p.st.reach=reachCount(p.t,p.cells,p.x,p.y);p.st.period=periodFor(p.st.reach)*(MINE_MUL[TYPES[p.t].outMat]||1)}
+  const old=new Map(links.map(l=>[l.key,l]));links=[];
+  for(const p of pieces){const T=TYPES[p.t];
+    for(const oi of T.outs){const pt=T.ports[oi];if(pt.io!=='out')continue;const [x,y]=portCell(p,oi);
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const q=occ.get(K(x+dx,y+dy));if(!q||q===p)continue;
+        const qi=portAt(q,x+dx,y+dy);if(qi<0)continue;const qp=TYPES[q.t].ports[qi];
+        const toStore=qp.io==='store'&&(!q.st.mat[qi]||q.st.mat[qi]===pt.mat);
+        if((qp.io==='in'&&qp.mat===pt.mat)||toStore){if(toStore)q.st.mat[qi]=pt.mat;const key=p.id+':'+oi+'>'+q.id+':'+qi,o=old.get(key);
+          links.push({key,fp:p.id,fi:oi,tp:q.id,ti:qi,mat:pt.mat,a:[x+.5,y+.5],b:[x+dx+.5,y+dy+.5],flash:o?o.flash:0,moving:o?o.moving:[]})}}}}
+  // a typed storage slot also feeds any touching input of the same material
+  for(const p of pieces){const T=TYPES[p.t];if(T.kind!=='storage')continue;
+    for(const si of T.stores){const m=p.st.mat[si];if(!m)continue;const [x,y]=portCell(p,si);
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const q=occ.get(K(x+dx,y+dy));if(!q||q===p)continue;
+        const qi=portAt(q,x+dx,y+dy);if(qi<0)continue;const qp=TYPES[q.t].ports[qi];
+        if(qp.io==='in'&&qp.mat===m){const key=p.id+':'+si+'>'+q.id+':'+qi,o=old.get(key);
+          links.push({key,fp:p.id,fi:si,tp:q.id,ti:qi,mat:m,a:[x+.5,y+.5],b:[x+dx+.5,y+dy+.5],flash:o?o.flash:0,moving:o?o.moving:[]})}}}}
+  refreshStores();
+}
+// an empty slot with nothing connected forgets its material
+function refreshStores(){for(const p of pieces){const T=TYPES[p.t];if(!T||T.kind!=='storage')continue;
+  for(const i of T.stores){if(p.st.cnt[i]>0||!p.st.mat[i])continue;
+    const conn=edges.some(e=>(e.tp===p.id&&e.ti===i)||(e.fp===p.id&&e.fi===i))||links.some(l=>(l.tp===p.id&&l.ti===i)||(l.fp===p.id&&l.fi===i));
+    if(!conn)p.st.mat[i]=null}}}
+const slotMat=(p,i)=>p.st.mat?p.st.mat[i]:null;
+
+/* ---------- layouts: save, load, compare ---------- */
+function clearBoard(){pieces=[];byId.clear();edges=[];links=[];occ.clear()}
+function serLayout(){const idx=new Map(pieces.map((p,i)=>[p.id,i]));
+  return{p:pieces.map(p=>[p.t,p.x,p.y,p.cells,mode==='tycoon'&&TYPES[p.t].kind==='user'?p.st.fill:0,TYPES[p.t].kind==='storage'?{m:p.st.mat,c:mode==='tycoon'?p.st.cnt:0}:0]),e:edges.map(e=>[idx.get(e.fp),e.fi,idx.get(e.tp),e.ti,e.mat])}}
+const pieceSig=p=>p.t+'@'+p.x+','+p.y+':'+p.cells.map(c=>c.join('.')).join('|');
+function sigNow(){const ps=new Map(pieces.map(p=>[p.id,pieceSig(p)]));
+  return[...pieces.map(p=>ps.get(p.id)).sort(),'#',...edges.map(e=>ps.get(e.fp)+'.'+e.fi+'>'+ps.get(e.tp)+'.'+e.ti).sort()].join(';')}
+function sameShape(cells,T){let c=T.cells;const s=JSON.stringify(cells);for(let k=0;k<4;k++){if(JSON.stringify(c)===s)return true;c=rot(c)}return false}
+function loadLayout(Lo,checkInv){
+  if(!Lo||!Array.isArray(Lo.p))return;
+  const map=[];
+  Lo.p.forEach((r,i)=>{if(!Array.isArray(r))return;const [t0,x,y,cells,fill,sto]=r,t=TYPES[t0]?t0:(LEGACY[t0]||t0),T=TYPES[t];
+    if(!T||!Array.isArray(cells)||!sameShape(cells,T))return;
+    if(checkInv&&!(inv[t]>0))return;
+    if(placeErr(t,cells,x,y,null))return;
+    const p=newPiece(t,cells.map(c=>[...c]),x,y);if(checkInv)inv[t]--;
+    if(sto&&T.kind==='storage'){T.ports.forEach((_,j)=>{const m=Array.isArray(sto.m)?sto.m[j]:null;p.st.mat[j]=MATS[m]?m:null;p.st.cnt[j]=Array.isArray(sto.c)?Math.max(0,Math.min(STORE_CAP,sto.c[j]|0)):0})}
+    if(Array.isArray(fill)&&T.kind==='user')p.st.fill=T.ports.map((_,j)=>Math.min(fill[j]||0,T.ports[j].need||0));
+    map[i]=p});
+  for(const e0 of (Lo.e||[])){if(!Array.isArray(e0))continue;const [a,fi,b,ti,mat]=e0,P=map[a],Q=map[b];if(!P||!Q||P===Q)continue;
+    const sp=TYPES[P.t].ports[fi],tp=TYPES[Q.t].ports[ti];if(!sp||!tp)continue;
+    if(!(sp.io==='out'||sp.io==='relay'||sp.io==='store')||!(tp.io==='in'||tp.io==='relay'||tp.io==='store'))continue;
+    const m=sp.io==='out'?sp.mat:mat;if(!MATS[m])continue;
+    if(tp.io==='in'&&(tp.mat!==m||inEdge(Q,ti)))continue;
+    if(sp.io==='store'){if(P.st.mat[fi]&&P.st.mat[fi]!==m)continue;P.st.mat[fi]=m}
+    if(tp.io==='store'){if(Q.st.mat[ti]&&Q.st.mat[ti]!==m)continue;Q.st.mat[ti]=m}
+    const e={fp:P.id,fi,tp:Q.id,ti,mat:m,items:[]};setGeom(e);edges.push(e)}
+  rebuildOcc();
+}
+const playKey=()=>'bitfoundry.play.'+curL().uid;
+function savePlay(){if(!isPuzzle()||editing)return;const rec=ls.get(playKey(),{});rec.layout=serLayout();ls.set(playKey(),rec)}
+function saveDraft(){if(!editing)return;curL().draft=serLayout();saveLevels()}
+function layoutChanged(){
+  refreshStores();
+  if(isPuzzle()){for(const p of pieces)if(TYPES[p.t].kind==='user')p.st.fill=p.st.fill.map(()=>0);if(editing)saveDraft();else savePlay()}
+  else tycDirty=true;
+}
+
+/* ---------- puzzle levels ---------- */
+function totalUsers(L){let t=0;for(const d of L.parts)if(d.kind==='user')t+=d.count;return t}
+function loadLevel(i){
+  mode='puzzle';N=8;ls.set('bitfoundry.mode','puzzle');drag=null;pinch=null;
+  level=Math.max(0,Math.min(i,LEVELS.length-1));clearBoard();deps.clear();floats=[];
+  const L=curL();
+  for(const [m,x,y,w,h] of L.deps)for(let a=0;a<w;a++)for(let b=0;b<h;b++)if(x+a<N&&y+b<N)deps.set(K(x+a,y+b),m);
+  if(selPart&&!L.parts.some(p=>p.id===selPart))selPart=null;
+  renderModeChrome();
+  rebuildDefs();
+  if(editing)loadLayout(L.draft||(L.solution&&L.solution.layout),true);
+  else loadLayout(ls.get(playKey(),{}).layout,true);
+  solvedNow=false;barKey='';$('solvedBar').hidden=true;
+  renderPanel();
+  setStatus(editing?'':(totalUsers(L)?'':'This level has no user. Add one in the editor.'),totalUsers(L)?'':'bad');
+}
+const chip=m=>`<span class="chip" style="--c:${MATS[m].color}">${MATS[m].name}</span>`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function partDesc(T,nums=showNums()){
+  const n=(i)=>nums?T.ports[i].need+' ':'';
+  if(T.kind==='miner')return `mines ${chip(T.outMat)} within 2 cells of the ${SEAM_NAME[T.mine]}`+(T.outs.length>1?` · ${T.outs.length} outputs`:'');
+  if(T.kind==='relay')return 'passes tubes through, can split and merge them';
+  if(T.kind==='storage')return `${T.stores.length} slots of ${STORE_CAP} items, any material per slot; every slot is input and output`;
+  if(T.kind==='factory'){if(!T.ins.length||!T.outs.length)return 'not set up yet';return T.ins.map(i=>n(i)+chip(T.ports[i].mat)).join(' + ')+' → '+(nums?'1 ':'')+chip(T.outMat)+(T.outs.length>1?` · ${T.outs.length} outputs`:'')}
+  return T.ins.length?'needs '+T.ins.map(i=>n(i)+chip(T.ports[i].mat)).join(', '):'no inputs yet';
+}
+function renderNav(){
+  const nav=$('levels');nav.innerHTML='';
+  LEVELS.forEach((lv,j)=>{const b=document.createElement('button');b.className='lv';b.id='lv'+j;
+    const best=ls.get('bitfoundry.play.'+lv.uid,{}).best;
+    b.textContent=(j+1)+' '+String(lv.title||'UNTITLED').replace(/\.$/,'')+(best!=null?' ★'+best:'');
+    b.disabled=!editing&&j>=unlocked;b.setAttribute('aria-current',isPuzzle()&&j===level?'true':'false');b.onclick=()=>loadLevel(j);nav.appendChild(b)});
+}
+function renderModeChrome(){
+  const ty=mode==='tycoon';
+  document.querySelector('.screen').classList.toggle('tycoon',ty);
+  $('mPuzzle').setAttribute('aria-pressed',String(!ty));$('mTycoon').setAttribute('aria-pressed',String(ty));
+  $('levels').hidden=ty;$('modeBtn').hidden=ty;$('reset').hidden=ty;
+  $('tyRecenter').hidden=!ty;$('tyHelpBtn').hidden=!ty;$('tyNew').hidden=!ty;
+  if(!ty){$('tyHelp').hidden=true;$('tyHelpBtn').setAttribute('aria-pressed','false')}
+}
+function renderPanel(){
+  const ty=mode==='tycoon';
+  renderModeChrome();
+  $('playPanel').style.display=!ty&&!editing?'contents':'none';
+  $('editor').hidden=ty||!editing;
+  if(ty){$('solvedBar').hidden=true;return}
+  const L=curL();
+  $('lvNum').textContent='Level '+(level+1)+' of '+LEVELS.length;
+  $('lvTitle').textContent=L.title;$('lvBrief').textContent=L.brief;
+  $('lvTubes').textContent=L.maxTubes===0?'Tubes: none. Every connection must be made by touching ports.':`Tubes: at most ${L.maxTubes}. No tubes is hardcore, 1–2 is normal, 3 is casual. Every tube you spare is +5.`;
+  let h='';for(const d of L.parts)if(d.count>0){const T=TYPES[d.id];h+=`<li><b>${esc(T.name)} ×${d.count}</b><span>${partDesc(T,false)}</span></li>`}
+  $('recipes').innerHTML=h||'<li>No parts in this level yet.</li>';
+  renderNav();
+  $('modeBtn').textContent=editing?'Play':'Edit level';$('modeBtn').setAttribute('aria-pressed',editing?'true':'false');
+  if(editing)renderEditor();
+}
+
+/* ---------- editor ---------- */
+$('edAddSel').innerHTML=Object.keys(LIB).map(k=>`<option value="${k}">${esc(LIB[k].name)} (${KIND_LABEL[LIB[k].kind]})</option>`).join('');
+const selDef=()=>curL().parts.find(p=>p.id===selPart);
+function applyEdit(){saveLevels();const lay=serLayout();clearBoard();rebuildDefs();loadLayout(lay,true);saveDraft();renderPanel()}
+function withCtx(c2,fn){const s=ctx;ctx=c2;try{fn()}finally{ctx=s}}
+function renderEditor(){
+  const L=curL();
+  $('edNum').textContent='Editing level '+(level+1)+' of '+LEVELS.length;
+  if(document.activeElement!==$('edTitle'))$('edTitle').value=L.title;
+  if(document.activeElement!==$('edBrief'))$('edBrief').value=L.brief;
+  $('edTubes').textContent=L.maxTubes<0?'∞':L.maxTubes;
+  document.querySelectorAll('[data-edtool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.edtool===edTool)));
+  $('brushes').hidden=edTool!=='paint';$('solBox').hidden=edTool!=='place';
+  $('edSolInfo').textContent=L.solution?`Saved solution: ${L.solution.layout.p.filter(r=>TYPES[r[0]]&&TYPES[r[0]].kind!=='relay').length} parts, ${L.solution.tubes} tube${L.solution.tubes===1?'':'s'}. Players earn +10 for a different working layout.`:'No solution saved yet. Switch to Build solution to make one.';
+  renderPartList();renderPartEditor();
+  $('edCode').value=encodeLevel(L);
+}
+function miniPreview(c,T){const dpr=window.devicePixelRatio||1;c.width=44*dpr;c.height=44*dpr;const c2=c.getContext('2d');c2.setTransform(dpr,0,0,dpr,0,0);
+  const b=bbox(T.cells),s=Math.floor(40/Math.max(b.w,b.h,2));
+  withCtx(c2,()=>{const px=(44-b.w*s)/2,py=(44-b.h*s)/2;drawBody(T,T.cells,px,py,s,1);drawPorts(T,T.cells,px,py,s,null,1)})}
+function renderPartList(){
+  const L=curL(),ul=$('edParts');
+  ul.innerHTML=L.parts.map(d=>{const T=TYPES[d.id],sel=d.id===selPart,placed=pieces.filter(p=>p.t===d.id).length;
+    return `<li class="prow${sel?' sel':''}" data-id="${d.id}"><canvas aria-hidden="true"></canvas>
+      <div class="pn">${esc(d.name)}<small>${KIND_LABEL[d.kind]} · ${partDesc(T,true)}${placed?` · ${placed} on board`:''}</small></div>
+      <div class="step"><button data-act="dec" aria-label="Fewer">−</button><output>${d.count}</output><button data-act="inc" aria-label="More">+</button></div>
+      <div class="pact"><button data-act="edit">${sel?'Close':'Edit shape & ports'}</button><button data-act="dup">Copy</button><button data-act="del">Remove</button></div></li>`}).join('')||'<li class="hint">No parts yet. Add one below.</li>';
+  ul.querySelectorAll('.prow').forEach(li=>miniPreview(li.querySelector('canvas'),TYPES[li.dataset.id]));
+}
+function portHint(k){return k==='factory'?'Click a cell to cycle it: no port → input → output.':k==='user'?'Click a cell to add or remove an input.':'Click a cell to add or remove an output.'}
+function validate(d){
+  if(d.kind==='relay')return '';
+  const set=new Set(d.cells.map(c=>K(c[0],c[1]))),seen=new Set([K(...d.cells[0])]),st=[d.cells[0]];
+  while(st.length){const [x,y]=st.pop();for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=K(x+a,y+b);if(set.has(k)&&!seen.has(k)){seen.add(k);st.push([x+a,y+b])}}}
+  if(seen.size!==set.size)return 'The shape is in separate pieces. Join the cells.';
+  const ins=d.ports.filter(p=>p.io==='in').length,outs=d.ports.filter(p=>p.io==='out').length;
+  if(d.kind==='factory'&&!ins)return 'Add at least one input port.';
+  if(d.kind==='factory'&&!outs)return 'Add an output port.';
+  if(d.kind==='miner'&&!outs)return 'Add an output port.';
+  if(d.kind==='user'&&!ins)return 'Add at least one input port.';
+  if(d.kind==='storage'&&!d.ports.some(p=>p.io==='store'))return 'Add at least one storage slot.';
+  return '';
+}
+const G=44;
+function renderPartEditor(){
+  const box=$('partEd'),d=selDef();
+  if(!d){box.hidden=true;box.innerHTML='';return}
+  box.hidden=false;
+  const opts=(sel,list,lab=m=>MATS[m].name)=>list.map(m=>`<option value="${m}"${m===sel?' selected':''}>${esc(lab(m))}</option>`).join('');
+  let h=`<div class="pe"><div class="pehead"><span>Editing <b>${esc(d.name)}</b></span><button class="btn go" data-act="close">Done</button></div>
+    <label class="f">Name<input type="text" id="peName" maxlength="16" value="${esc(d.name)}"></label>
+    <label class="f">Type<select id="peKind">${opts(d.kind,['miner','factory','user','relay','storage'],k=>KIND_LABEL[k])}</select></label>`;
+  if(d.kind==='miner')h+=`<label class="f">Harvests<select id="peMine">${opts((d.mine||'bit')+'|'+minerOut(d),['bit|bit','note|note','sprite|pixel','sprite|sprite','color|color'],v=>{const [f,o]=v.split('|');return MATS[o].name+'s from the '+SEAM_NAME[f]})}</select></label>`;
+  if(d.kind==='factory')h+=`<label class="f">Makes<select id="peOut">${opts(d.outMat,MAT_KEYS)}</select></label>
+    <div class="f">Colour<div class="swatches"><button data-color="auto" aria-pressed="${!Number.isInteger(d.color)}">Auto</button>${FPAL.map((c,i)=>`<button data-color="${i}" style="--c:${c}" aria-pressed="${d.color===i}" aria-label="${FPAL_NAME[i]}"></button>`).join('')}</div></div>`;
+  if(d.kind!=='relay'){
+    h+=`<div class="f">Shape presets<div class="presets">${Object.keys(PRESETS).map(k=>`<button data-preset="${k}" aria-label="Shape ${k}">${k}</button>`).join('')}</div></div>
+      <div class="row"><button class="btn" data-tool="shape" aria-pressed="${peTool==='shape'}">Edit shape</button><button class="btn" data-tool="ports" aria-pressed="${peTool==='ports'}">Place ports</button></div>
+      <canvas id="peGrid" aria-label="Part shape grid"></canvas>
+      <p class="hint">${peTool==='shape'?'Click empty cells to add them, filled cells to remove them.':portHint(d.kind)} Changing the shape takes copies of this part off the board.</p><ul class="portlist">`;
+    const T=prep(d,false);
+    d.ports.forEach((p,i)=>{const [x,y]=d.cells[p.c]||[0,0];
+      if(p.io==='in')h+=`<li><span class="tag">In ${x+1},${y+1}</span><select data-pi="${i}" data-f="mat" aria-label="Input material">${opts(p.mat,MAT_KEYS)}</select><label class="row">amount<input type="number" min="1" max="99" data-pi="${i}" data-f="need" value="${p.need}" aria-label="Amount needed"></label></li>`;
+      else if(p.io==='out')h+=`<li><span class="tag">Out ${x+1},${y+1}</span>${chip(T.outMat)}</li>`});
+    h+='</ul><p class="hint">Factory amounts apply everywhere. User amounts only count on the big map; in puzzles one item per user input is enough.</p>';
+  }else h+='<p class="hint">Relay poles are always a single cell.</p>';
+  const w=validate(d);if(w)h+=`<p class="warn">${esc(w)}</p>`;
+  box.innerHTML=h+'</div>';
+  if(d.kind!=='relay')drawGrid(d);
+}
+function drawGrid(d){
+  const c=$('peGrid'),dpr=window.devicePixelRatio||1;c.width=4*G*dpr;c.height=4*G*dpr;const c2=c.getContext('2d');c2.setTransform(dpr,0,0,dpr,0,0);
+  const T=prep(d,false);if(TYPES[d.id])T.color=TYPES[d.id].color;
+  withCtx(c2,()=>{ctx.fillStyle=C.board;ctx.fillRect(0,0,4*G,4*G);ctx.strokeStyle=C.grid;ctx.lineWidth=1;ctx.beginPath();
+    for(let i=1;i<4;i++){ctx.moveTo(i*G+.5,0);ctx.lineTo(i*G+.5,4*G);ctx.moveTo(0,i*G+.5);ctx.lineTo(4*G,i*G+.5)}ctx.stroke();
+    drawBody(T,T.cells,0,0,G,1);drawPorts(T,T.cells,0,0,G,null,1)});
+}
+$('edParts').addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(!b)return;const li=b.closest('.prow'),L=curL(),i=L.parts.findIndex(p=>p.id===li.dataset.id),d=L.parts[i];
+  const a=b.dataset.act;
+  if(a==='inc')d.count=Math.min(9,d.count+1);
+  else if(a==='dec')d.count=Math.max(0,d.count-1);
+  else if(a==='edit'){selPart=selPart===d.id?null:d.id;peTool='shape'}
+  else if(a==='dup'){const n=clone(d);n.id=rid();L.parts.splice(i+1,0,n);selPart=n.id;peTool='shape'}
+  else if(a==='del'){L.parts.splice(i,1);if(selPart===d.id)selPart=null}
+  applyEdit()});
+$('edAdd').onclick=()=>{const d=fromLib($('edAddSel').value,1);curL().parts.push(d);selPart=d.id;peTool='shape';applyEdit()};
+const pe=$('partEd');
+pe.addEventListener('click',e=>{const d=selDef();if(!d)return;
+  const b=e.target.closest('button');
+  if(b){if(b.dataset.act==='close'){selPart=null;applyEdit();return}
+    if(b.dataset.tool){peTool=b.dataset.tool;renderPartEditor();return}
+    if(b.dataset.color){if(b.dataset.color==='auto')delete d.color;else d.color=+b.dataset.color;applyEdit();return}
+    if(b.dataset.preset){const old=d.cells;d.cells=clone(PRESETS[b.dataset.preset]);
+      d.ports=d.ports.map(p=>{const o=old[p.c];if(!o)return null;const j=d.cells.findIndex(c=>c[0]===o[0]&&c[1]===o[1]);return j<0?null:{...p,c:j}}).filter(Boolean);applyEdit();return}
+    return}
+  if(e.target.id!=='peGrid')return;
+  const r=e.target.getBoundingClientRect(),gx=Math.floor((e.clientX-r.left)/r.width*4),gy=Math.floor((e.clientY-r.top)/r.height*4);
+  if(gx<0||gy<0||gx>3||gy>3)return;
+  const i=d.cells.findIndex(c=>c[0]===gx&&c[1]===gy);
+  if(peTool==='shape'){
+    if(i>=0){if(d.cells.length===1)return;d.cells.splice(i,1);d.ports=d.ports.filter(p=>p.c!==i).map(p=>({...p,c:p.c>i?p.c-1:p.c}))}
+    else d.cells.push([gx,gy]);
+  }else{
+    if(i<0)return;
+    const pi=d.ports.findIndex(p=>p.c===i),cur=pi<0?'none':d.ports[pi].io;
+    const seq=d.kind==='factory'?['none','in','out']:d.kind==='user'?['none','in']:d.kind==='storage'?['none','store']:['none','out'];
+    const next=seq[(seq.indexOf(cur)+1)%seq.length];
+    if(pi>=0)d.ports.splice(pi,1);
+    const lastIn=[...d.ports].reverse().find(p=>p.io==='in');
+    if(next==='in')d.ports.push({c:i,io:'in',mat:lastIn?lastIn.mat:(d.kind==='user'?'byte':'bit'),need:lastIn?lastIn.need:(d.kind==='user'?4:1)});
+    if(next==='out')d.ports.push({c:i,io:'out'});
+    if(next==='store')d.ports.push({c:i,io:'store'});
+  }
+  applyEdit()});
+pe.addEventListener('change',e=>{const d=selDef();if(!d)return;const t=e.target;
+  if(t.id==='peKind'){const v=t.value;d.kind=v;
+    if(v==='relay'){d.cells=[[0,0]];d.ports=[{c:0,io:'relay'}]}
+    else if(v==='storage'){d.ports=d.cells.map((_,i)=>({c:i,io:'store'}))}
+    else{d.ports=d.ports.filter(p=>p.io!=='relay');
+      if(v==='user')d.ports=d.ports.map(p=>p.io==='in'?p:{c:p.c,io:'in',mat:'byte',need:4});
+      if(v==='miner'){d.ports=d.ports.filter(p=>p.io==='out');if(!d.ports.length)d.ports=[{c:0,io:'out'}]}
+      d.mine=d.mine||'bit';d.outMat=d.outMat||'byte'}}
+  else if(t.id==='peMine'){const [f,o]=t.value.split('|');d.mine=f;d.out=o}
+  else if(t.id==='peOut')d.outMat=t.value;
+  else if(t.dataset.pi!=null){const p=d.ports[+t.dataset.pi];if(!p)return;if(t.dataset.f==='mat')p.mat=t.value;else p.need=Math.max(1,Math.min(99,parseInt(t.value,10)||1))}
+  else return;
+  applyEdit()});
+pe.addEventListener('input',e=>{if(e.target.id!=='peName')return;const d=selDef();d.name=e.target.value.toUpperCase()||'PART';saveLevels();const lay=serLayout();clearBoard();rebuildDefs();loadLayout(lay,true);renderPartList();$('edCode').value=encodeLevel(curL())});
+document.querySelectorAll('[data-edtool]').forEach(b=>b.onclick=()=>{edTool=b.dataset.edtool;renderEditor();setStatus('')});
+$('edSaveSol').onclick=()=>{const L=curL();L.solution={layout:serLayout(),tubes:edges.length,sig:sigNow()};saveLevels();renderEditor();
+  setStatus(puzzleSolved()?'Solution saved':'Solution saved, but it doesn’t feed every user yet',puzzleSolved()?'ok':'bad')};
+$('edClearBoard').onclick=()=>{clearBoard();rebuildDefs();saveDraft();renderPanel()};
+$('tubeDec').onclick=()=>{const L=curL();L.maxTubes=Math.max(0,L.maxTubes-1);applyEdit()};
+$('tubeInc').onclick=()=>{const L=curL();L.maxTubes=Math.min(3,L.maxTubes+1);applyEdit()};
+$('edTitle').addEventListener('input',e=>{curL().title=e.target.value.toUpperCase()||'UNTITLED';saveLevels();renderNav();$('edCode').value=encodeLevel(curL())});
+$('edBrief').addEventListener('input',e=>{curL().brief=e.target.value;saveLevels();$('edCode').value=encodeLevel(curL())});
+$('brushes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;brush=b.dataset.b;[...$('brushes').children].forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'))});
+$('edTest').onclick=()=>{editing=false;if(level>=unlocked)unlocked=level+1;loadLevel(level)};
+$('edClear').onclick=()=>{curL().deps=[];saveLevels();loadLevel(level)};
+$('edNew').onclick=()=>{LEVELS.push(normalizeLevel({title:'NEW LEVEL',brief:'Describe the goal here.',deps:[['bit',0,0,1,1]],tray:{bitMiner:2,byteLatch:1,relay:2,cpu:1}}));saveLevels();selPart=null;loadLevel(LEVELS.length-1)};
+let delArm=0,restArm=0;
+$('edDel').onclick=()=>{if(LEVELS.length<2){setStatus('Keep at least one level','bad');return}
+  if(Date.now()-delArm>3000){delArm=Date.now();$('edDel').textContent='Click again to delete';setTimeout(()=>$('edDel').textContent='Delete level',3000);return}
+  LEVELS.splice(level,1);saveLevels();$('edDel').textContent='Delete level';loadLevel(Math.min(level,LEVELS.length-1))};
+$('edRestore').onclick=()=>{if(Date.now()-restArm>3000){restArm=Date.now();$('edRestore').textContent='Click again to restore';setTimeout(()=>$('edRestore').textContent='Restore default levels',3000);return}
+  LEVELS=freshDefaults();saveLevels();$('edRestore').textContent='Restore default levels';selPart=null;loadLevel(0);setStatus('Default levels restored','ok')};
+function encodeLevel(L){try{return btoa(unescape(encodeURIComponent(JSON.stringify({t:L.title,b:L.brief,d:L.deps,m:L.maxTubes,q:L.parts,s:L.solution||null}))))}catch(e){return ''}}
+function sanitizePart(p){
+  const kind=['miner','factory','user','relay','storage'].includes(p.kind)?p.kind:'factory';
+  const seen=new Set();let cells=(Array.isArray(p.cells)?p.cells:[]).filter(Array.isArray).map(c=>[Math.max(0,Math.min(3,c[0]|0)),Math.max(0,Math.min(3,c[1]|0))]).filter(c=>{const k=K(...c);if(seen.has(k))return false;seen.add(k);return true});
+  if(!cells.length)cells=[[0,0]];
+  const used=new Set();
+  const ports=(Array.isArray(p.ports)?p.ports:[]).filter(q=>q&&(q.c|0)>=0&&(q.c|0)<cells.length&&!used.has(q.c|0)&&used.add(q.c|0)).map(q=>{const io=['in','out','relay','store'].includes(q.io)?q.io:'in';
+    return io==='in'?{c:q.c|0,io,mat:MATS[q.mat]?q.mat:'bit',need:Math.max(1,Math.min(99,q.need|0||1))}:{c:q.c|0,io}});
+  const id=typeof p.id==='string'&&/^p[a-z0-9]{2,12}$/.test(p.id)?p.id:rid();
+  return{id,kind,name:String(p.name||'PART').slice(0,16).toUpperCase(),cells,ports,...(Number.isInteger(p.color)&&p.color>=0&&p.color<8?{color:p.color}:{}),mine:SEAMS.includes(p.mine)?p.mine:p.mine==='char'?'sprite':'bit',...(MATS[p.out]?{out:p.out}:p.mine==='char'?{out:'pixel'}:{}),outMat:MATS[p.outMat]?p.outMat:'byte',count:Math.max(0,Math.min(9,p.count|0))};
+}
+function decodeLevel(s){const o=JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
+  if(!o||!Array.isArray(o.d))throw 0;
+  const deps=o.d.filter(d=>Array.isArray(d)&&(SEAMS.includes(d[0])||d[0]==='char')).map(d=>[d[0]==='char'?'sprite':d[0],d[1]|0,d[2]|0,Math.max(1,d[3]|0),Math.max(1,d[4]|0)]);
+  const L={title:String(o.t||'UNTITLED').slice(0,24),brief:String(o.b||'').slice(0,240),deps,maxTubes:typeof o.m==='number'?Math.max(-1,Math.min(40,o.m|0)):-1};
+  if(Array.isArray(o.q))L.parts=o.q.map(sanitizePart);
+  else{L.tray={};for(const k in (o.p||{}))if(LIB[k]&&o.p[k]>0)L.tray[k]=Math.min(9,o.p[k]|0)}
+  if(o.s&&o.s.layout&&Array.isArray(o.s.layout.p))L.solution={layout:o.s.layout,tubes:Math.max(0,o.s.tubes|0),sig:String(o.s.sig||'')};
+  return normalizeLevel(L)}
+$('edLoad').onclick=()=>{try{const L=decodeLevel($('edCode').value);L.uid=curL().uid;LEVELS[level]=L;selPart=null;saveLevels();loadLevel(level);setStatus('Level code loaded','ok')}catch(e){setStatus('That level code could not be read','bad')}};
+$('edCopy').onclick=()=>{const v=$('edCode').value;
+  Promise.resolve().then(()=>navigator.clipboard.writeText(v)).then(()=>setStatus('Level code copied','ok')).catch(()=>{$('edCode').focus();$('edCode').select();setStatus('Code selected. Copy it with your keyboard.')})};
+$('modeBtn').onclick=()=>{editing=!editing;loadLevel(level)};
+function paint(cx,cy){if(cx<0||cy<0||cx>=N||cy>=N)return;const k=K(cx,cy);
+  if(occ.has(k)){setStatus('A part is standing there. Move it first.','bad');return}
+  if((deps.get(k)||'')===brush)return;if(brush)deps.set(k,brush);else deps.delete(k);
+  curL().deps=[...deps].map(([kk,m])=>{const [x,y]=kk.split(',').map(Number);return[m,x,y,1,1]});saveLevels();$('edCode').value=encodeLevel(curL())}
+
+/* ---------- puzzle solving and score ---------- */
+function puzzleSolved(){const L=curL(),total=totalUsers(L);if(!total)return false;
+  const us=pieces.filter(p=>TYPES[p.t].kind==='user');
+  return us.length===total&&us.every(p=>TYPES[p.t].ins.every(i=>p.st.fill[i]>=1))}
+/* a part is working when every input is fed by working parts (miners always are) and its output reaches a fed user */
+let workSet=new Set();
+function computeWorking(){
+  const conns=[...edges.map(e=>({fp:e.fp,tp:e.tp,ti:e.ti})),...links.map(l=>({fp:l.fp,tp:l.tp,ti:l.ti}))];
+  const fed=new Set();let changed=true;
+  while(changed){changed=false;
+    for(const p of pieces){if(fed.has(p.id))continue;const T=TYPES[p.t];let ok;
+      if(T.kind==='miner')ok=T.outs.length>0;
+      else if(T.kind==='storage')ok=conns.some(c=>c.tp===p.id&&fed.has(c.fp));
+      else if(T.kind==='relay')ok=conns.some(c=>c.tp===p.id&&fed.has(c.fp));
+      else ok=T.ins.length>0&&T.ins.every(i=>conns.some(c=>c.tp===p.id&&c.ti===i&&fed.has(c.fp)));
+      if(ok){fed.add(p.id);changed=true}}}
+  const work=new Set(pieces.filter(p=>TYPES[p.t].kind==='user'&&fed.has(p.id)).map(p=>p.id));
+  changed=true;while(changed){changed=false;for(const c of conns)if(work.has(c.tp)&&fed.has(c.fp)&&!work.has(c.fp)){work.add(c.fp);changed=true}}
+  workSet=work;
+}
+const tubeRank=n=>n===0?'HARDCORE':n<=2?'NORMAL':'CASUAL';
+function scoreNow(){const L=curL();
+  const parts=pieces.filter(p=>TYPES[p.t].kind!=='relay'&&workSet.has(p.id)).length;
+  let relSpared=0;for(const d of L.parts)if(d.kind==='relay')relSpared+=inv[d.id]||0;
+  const tubeSpared=Math.max(0,L.maxTubes-edges.length);
+  const alt=!editing&&L.solution&&L.solution.sig&&sigNow()!==L.solution.sig?10:0;
+  return{parts,tubeSpared,relSpared,alt,total:parts+tubeSpared*5+relSpared+alt}}
+function updateBar(){
+  const bar=$('solvedBar'),s=puzzleSolved();
+  let key='off',sc=null,best=null;
+  if(s){sc=scoreNow();
+    if(!editing){const rec=ls.get(playKey(),{});
+      if(!solvedNow&&level+1>=unlocked&&level+1<LEVELS.length){unlocked=level+2;ls.set('bitfoundry8.unlocked',unlocked)}
+      if(rec.best==null||sc.total>rec.best){rec.best=sc.total;rec.bestLayout=serLayout();ls.set(playKey(),rec);renderNav()}
+      best=rec.best}
+    key=JSON.stringify(sc)+'|'+best+'|'+editing}
+  solvedNow=s;
+  if(key===barKey)return;barKey=key;
+  bar.hidden=!s;if(!s)return;
+  const last=level+1>=LEVELS.length;
+  $('scoreTxt').innerHTML=`<span class="solvedT">${editing?'WORKS':'SOLVED'} · ${tubeRank(edges.length)}</span>Score <b>${sc.total}</b>`+
+    ` · ${sc.parts} working part${sc.parts===1?'':'s'} +${sc.parts} · ${sc.tubeSpared} tube${sc.tubeSpared===1?'':'s'} spared +${sc.tubeSpared*5} · ${sc.relSpared} relay${sc.relSpared===1?'':'s'} spared +${sc.relSpared}`+
+    (sc.alt?' · new solution +10':'')+(best!=null?` · best <b>${best}</b>`:'');
+  $('nextBtn').hidden=editing;$('nextBtn').textContent=last?'Back to level 1 →':'Next →';
+}
+$('nextBtn').onclick=()=>loadLevel(level+1<LEVELS.length?level+1:0);
+
+/* ---------- big map ---------- */
+function rng(seed){let s=(seed>>>0)||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296}}
+function tierOf(e){let t=0;while(t+1<TIER_AT.length&&e>=TIER_AT[t+1])t++;return t}
+function genMap(seed){const R=rng(seed),c=N/2,sc=N/24;
+  const plan=[['bit',4,2,5],['note',4,4,8],['sprite',6,5,11],['color',4,6,11]];
+  for(const [m,n,r0,r1] of plan)for(let k=0;k<n;k++){const a=R()*Math.PI*2,r=(r0+R()*(r1-r0))*sc;let x=Math.round(c+Math.cos(a)*r),y=Math.round(c+Math.sin(a)*r);const size=3+(R()*4|0);
+    for(let s=0;s<size;s++){if(x>=0&&y>=0&&x<N&&y<N)deps.set(K(x,y),m);const d=(R()*4)|0;x+=[1,-1,0,0][d];y+=[0,0,1,-1][d]}}}
+function saveTycoon(){if(!tyc)return;ls.set('bitfoundry.tycoon2',{tyc,deps:[...deps].map(([k,m])=>{const [x,y]=k.split(',').map(Number);return[m,x,y]}),layout:serLayout(),cam:{zoom,camX,camY}})}
+function clampCam(){const mw=N*cs;camX=Math.min(Math.max(camX,-W*.5),mw-W*.5);camY=Math.min(Math.max(camY,-trayTop*.5),mw-trayTop*.5)}
+function centerView(){camX=N*cs/2-W/2;camY=N*cs/2-trayTop/2;clampCam()}
+function setZoom(z,sx,sy){if(mode!=='tycoon')return;z=Math.max(.35,Math.min(2.2,z));const wx=(sx+camX)/cs,wy=(sy+camY)/cs;zoom=z;cs=BASE*zoom;camX=wx*cs-sx;camY=wy*cs-sy;clampCam();tycDirty=true}
+function enterTycoon(){
+  mode='tycoon';editing=false;N=32;floats=[];drag=null;pinch=null;ls.set('bitfoundry.mode','tycoon');
+  clearBoard();deps.clear();
+  renderModeChrome();
+  const s=ls.get('bitfoundry.tycoon2',null);
+  if(s&&s.tyc&&Array.isArray(s.deps)){tyc=s.tyc;if(tyc.stock){for(const k in tyc.stock)tyc.money+=(PRICE[k]||0)*(tyc.stock[k]||0);delete tyc.stock}for(const [m,x,y] of s.deps)deps.set(K(x,y),m==='char'?'sprite':m);
+    zoom=s.cam&&s.cam.zoom||1;setTycoonDefs();loadLayout(s.layout,false);
+    if(s.cam){camX=s.cam.camX;camY=s.cam.camY;clampCam()}else centerView()}
+  else newMap();
+  renderPanel();setStatus('');
+}
+function newMap(){clearBoard();deps.clear();const seed=(Math.random()*1e9)|0;genMap(seed);zoom=1;
+  tyc={money:180,earned:0,served:0,seed,userDefs:{},spawnT:30,uid:1};setTycoonDefs();centerView();spawnUser();saveTycoon()}
+function spawnUser(){
+  const tier=tierOf(tyc.earned),mats=TIER_MATS[tier];
+  const k=1+(Math.random()<.25*tier?Math.min(3,1+((Math.random()*tier)|0)):0);
+  const cells=[0,1,2,3].sort(()=>Math.random()-.5).slice(0,k);
+  const ports=cells.map(c=>{const m=mats[(Math.random()*mats.length)|0],[a,b]=NEED_RANGE[m],need=Math.round((a+Math.random()*(b-a))/10)*10;return{c,io:'in',mat:m,need}});
+  const name=k===1?USER_NAME[ports[0].mat]:MULTI_NAMES[(Math.random()*MULTI_NAMES.length)|0];
+  const def={id:'u'+(tyc.uid++),kind:'user',name,cells:clone(SQ2),ports};
+  TYPES[def.id]=prep(def);
+  const rad=5+tier*3,c=N/2-1;
+  for(let t=0;t<300;t++){const x=Math.round(c+(Math.random()*2-1)*rad),y=Math.round(c+(Math.random()*2-1)*rad);
+    if(!placeErr(def.id,TYPES[def.id].cells,x,y,null)){tyc.userDefs[def.id]=def;newPiece(def.id,TYPES[def.id].cells.map(q=>[...q]),x,y);
+      floats.push({x:x+1,y:y,text:'NEW ORDER',t:1.8,col:C.white});
+      setStatus(`New order: ${name} wants `+ports.map(p=>p.need+' '+MATS[p.mat].name).join(', '));tycDirty=true;return}}
+  delete TYPES[def.id];
+}
+function payItem(p,mat){const v=VAL[mat]||0;tyc.money+=v;tyc.earned+=v;p.st.pay=(p.st.pay||0)+v;tycDirty=true}
+function tycoonTick(dt){
+  tyc.spawnT-=dt;
+  const users=pieces.filter(p=>TYPES[p.t].kind==='user'),active=users.filter(p=>!p.st.full);
+  const cap=Math.min(8,2+Math.floor(tyc.earned/300));
+  if(!active.length&&tyc.spawnT>3)tyc.spawnT=3;
+  if(tyc.spawnT<=0){if(users.length<cap)spawnUser();tyc.spawnT=22+Math.random()*12}
+  for(const p of users){const T=TYPES[p.t],st=p.st;
+    st.payT=(st.payT||0)+dt;
+    if(st.payT>1){st.payT=0;const n=Math.floor(st.pay||0);if(n>=1){st.pay-=n;floats.push({x:p.x+1,y:p.y+.4,text:'+$'+n,t:1.2,col:C.ok})}}
+    if(!st.full&&T.ins.every(i=>st.fill[i]>=T.ports[i].need)){st.full=true;st.leave=10;tyc.served++;setStatus(`${T.name} is full`,'ok');tycDirty=true}
+    if(st.full){st.leave-=dt;if(st.leave<=0){const n0=edges.length;edges=edges.filter(e=>e.fp!==p.id&&e.tp!==p.id);refundTubes(n0-edges.length,p.x+1,p.y+1.6);pieces=pieces.filter(q=>q!==p);byId.delete(p.id);delete tyc.userDefs[p.t];rebuildOcc();
+      floats.push({x:p.x+1,y:p.y+1,text:'THANKS!',t:1.6,col:C.white});tycDirty=true}}}
+}
+function slotInfo(k){return describe(k)+(mode==='tycoon'?` · $${PRICE[k]} · drag onto the map to buy`:'')}
+function renderTyHelp(){$('tyParts').innerHTML=Object.keys(PRICE).map(k=>{const T=TYPES[k];return `<li><b>${esc(T.name)} · $${PRICE[k]}</b><span>${partDesc(T,true)}</span></li>`}).join('')+
+  `<li><b>TUBE · $${TUBE_COST}</b><span>carries items between ports. Cutting one, or losing it with a sold part, pays back $${TUBE_REFUND}.</span></li>`}
+$('tyHelpBtn').onclick=()=>{const h=$('tyHelp'),open=h.hidden;h.hidden=!open;$('tyHelpBtn').setAttribute('aria-pressed',String(open));if(open)renderTyHelp()};
+$('tyRecenter').onclick=()=>{zoom=1;cs=BASE;centerView()};
+let newMapArm=0;
+$('tyNew').onclick=()=>{if(Date.now()-newMapArm>3000){newMapArm=Date.now();$('tyNew').textContent='Click again to start over';setTimeout(()=>$('tyNew').textContent='New map',3000);return}
+  $('tyNew').textContent='New map';floats=[];newMap();setStatus('New map generated','ok')};
+$('mPuzzle').onclick=()=>{if(mode==='puzzle')return;saveTycoon();loadLevel(level)};
+$('mTycoon').onclick=()=>{if(mode==='tycoon')return;editing=false;enterTycoon()};
+addEventListener('pagehide',()=>{if(mode==='tycoon')saveTycoon()});
+
+/* ---------- layout ---------- */
+function layout(){
+  if(mode==='tycoon'){
+    W=Math.max(300,Math.floor(stage.clientWidth||900));
+    H=Math.max(440,Math.min(960,Math.floor(window.innerHeight-190)));
+    cs=BASE*zoom;
+    // pick the largest slot size that keeps the drawer to as few rows as possible (two at most when it can)
+    const pack=t=>{const sw=3*t+30,gp=5,pd=10;let x=pd,row=0;const pl=[];
+      for(const g of GROUPS){const need=g.keys.length*(sw+gp)-gp;if(x>pd&&x+need>W-pd){row++;x=pd}pl.push({g,x,row});x+=need+12}return{pl,rows:row+1}};
+    let best=null;for(const t of [18,16,14,12,11]){const r=pack(t);if(!best||r.rows<best.rows)best={...r,t};if(r.rows<=(W>=1300?1:2))break}
+    ts=best.t;const place=best.pl,row=best.rows-1;
+    const slotW=3*ts+30,slotH=3*ts+56,gap=5,pad=10,lab=16,rowH=lab+slotH+8;
+    trayTop=H-((row+1)*rowH+10);slots=[];groupLabels=[];
+    for(const {g,x,row} of place){const y=trayTop+8+row*rowH;groupLabels.push({text:g.name,col:g.col,x,y:y+7});
+      g.keys.forEach((k,i)=>slots.push({t:k,x:x+i*(slotW+gap),y:y+lab,w:slotW,h:slotH}))}
+  }else{
+    const box=vp.clientWidth||stage.clientWidth||512;W=Math.min(box,512);cs=W/N;ts=Math.max(10,Math.min(cs*0.4,22));
+    const order=Object.keys(inv);
+    const slotW=Math.ceil(3*ts+14),slotH=Math.ceil(3*ts+24),gap=6,pad=8,head=28;
+    const cols=Math.max(1,Math.floor((W-pad*2+gap)/(slotW+gap)));
+    trayTop=N*cs;
+    slots=order.map((t,i)=>({t,x:pad+(i%cols)*(slotW+gap),y:trayTop+head+Math.floor(i/cols)*(slotH+gap),w:slotW,h:slotH}));
+    H=Math.ceil(trayTop+head+Math.max(1,Math.ceil(order.length/cols))*(slotH+gap)+pad);
+  }
+  const dpr=window.devicePixelRatio||1;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';
+  mainCtx.setTransform(dpr,0,0,dpr,0,0);
+  if(mode==='tycoon')clampCam();
+}
+let lastW=0;
+new ResizeObserver(()=>{const w=mode==='tycoon'?stage.clientWidth:Math.min(vp.clientWidth,512);if(Math.abs(w-lastW)>1){lastW=w;layout()}}).observe(stage);
+addEventListener('resize',()=>{if(mode==='tycoon')layout()});
+
+/* ---------- placement ---------- */
+/* big map: a miner's speed depends on how many field cells it can reach (all on the 16th-note grid) */
+function reachCount(t,cells,x,y){const T=TYPES[t];if(!T||T.kind!=='miner')return 0;const seen=new Set();
+  for(const [a,b] of cells)for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){const k=K(x+a+i,y+b+j);if(deps.get(k)===T.mine)seen.add(k)}return seen.size}
+const REACH_PERIOD=[2,1.5,1,.75,.5,.375,.25];   // 0..6+ reachable cells
+const periodFor=n=>REACH_PERIOD[Math.min(n,6)];
+function minerPeriod(p,T){return mode==='tycoon'?(p.st.period||T.period):T.period}
+function nearDeposit(x,y,m){for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)if(deps.get(K(x+a,y+b))===m)return true;return false}
+function placeErr(t,cells,x,y,ignore){
+  const T=TYPES[t];
+  for(const [a,b] of cells){const X=x+a,Y=y+b;
+    if(X<0||Y<0||X>=N||Y>=N)return 'Off the board';
+    if(deps.has(K(X,Y)))return 'You can’t build on the '+SEAM_NAME[deps.get(K(X,Y))];
+    const o=occ.get(K(X,Y));if(o&&o!==ignore)return 'That space is taken';}
+  if(T.kind==='miner'&&!cells.some(([a,b])=>nearDeposit(x+a,y+b,T.mine)))return `${T.name} must be within 2 cells of the ${SEAM_NAME[T.mine]}`;
+  return '';
+}
+function newPiece(t,cells,x,y){
+  const T=TYPES[t],p={id:nextId++,t,x,y,cells,st:{}};
+  if(T.kind==='miner')p.st={tm:0,out:[],rr:0};
+  else if(T.kind==='factory')p.st={inb:T.ports.map(()=>0),proc:-1,out:[],rr:0};
+  else if(T.kind==='relay')p.st={out:[],rr:0};
+  else if(T.kind==='storage')p.st={mat:T.ports.map(()=>null),cnt:T.ports.map(()=>0),rr:T.ports.map(()=>0),tm:T.ports.map(()=>0)};
+  else p.st={fill:T.ports.map(()=>0)};
+  pieces.push(p);byId.set(p.id,p);if(T.kind==='miner'||T.kind==='factory')assignDeg(p);rebuildOcc();return p;
+}
+function removePiece(p){const n0=edges.length;edges=edges.filter(e=>e.fp!==p.id&&e.tp!==p.id);refundTubes(n0-edges.length,p.x+.5,p.y+.6);pieces=pieces.filter(q=>q!==p);byId.delete(p.id);
+  if(isPuzzle())inv[p.t]=(inv[p.t]||0)+1;
+  else if(TYPES[p.t].kind!=='user'){const r=Math.floor((PRICE[p.t]||0)/2);tyc.money+=r;floats.push({x:p.x+.5,y:p.y,text:'+$'+r,t:1.2,col:C.ok})}
+  rebuildOcc()}
+
+/* ---------- tubes ---------- */
+function cubic(A,B){
+  const dx=B[0]-A[0],dy=B[1]-A[1],L=Math.hypot(dx,dy)||1,px=-dy/L,py=dx/L,k=Math.min(.16*L,1.1);
+  const c1=[A[0]+dx/3+px*k,A[1]+dy/3+py*k],c2=[A[0]+2*dx/3-px*k,A[1]+2*dy/3-py*k],pts=[],n=22;
+  for(let i=0;i<=n;i++){const t=i/n,u=1-t;pts.push([u*u*u*A[0]+3*u*u*t*c1[0]+3*u*t*t*c2[0]+t*t*t*B[0],u*u*u*A[1]+3*u*u*t*c1[1]+3*u*t*t*c2[1]+t*t*t*B[1]])}
+  return pts;
+}
+function setGeom(e){
+  const old=e.len||0;e.pts=cubic(portCenter(e.fp,e.fi),portCenter(e.tp,e.ti));e.cum=[0];
+  for(let i=1;i<e.pts.length;i++)e.cum.push(e.cum[i-1]+Math.hypot(e.pts[i][0]-e.pts[i-1][0],e.pts[i][1]-e.pts[i-1][1]));
+  e.len=e.cum[e.cum.length-1];if(old)for(const it of e.items)it.s=it.s/old*e.len;
+}
+function ptAt(e,s){let i=1;while(i<e.cum.length-1&&e.cum[i]<s)i++;const a=e.pts[i-1],b=e.pts[i],d=e.cum[i]-e.cum[i-1]||1,t=Math.max(0,Math.min(1,(s-e.cum[i-1])/d));return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]}
+const orient=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+function segX(a,b,c,d){const e=1e-7,d1=orient(a,b,c),d2=orient(a,b,d),d3=orient(c,d,a),d4=orient(c,d,b);
+  return((d1>e&&d2<-e)||(d1<-e&&d2>e))&&((d3>e&&d4<-e)||(d3<-e&&d4>e))}
+function polyX(P,Q){for(let i=1;i<P.length;i++)for(let j=1;j<Q.length;j++)if(segX(P[i-1],P[i],Q[j-1],Q[j]))return true;return false}
+function distPoly(P,x,y){let best=1e9;for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy||1;let t=((x-a[0])*dx+(y-a[1])*dy)/l;t=Math.max(0,Math.min(1,t));best=Math.min(best,Math.hypot(a[0]+dx*t-x,a[1]+dy*t-y))}return best}
+function tubeAt(gx,gy){let best=null,bd=.2;for(const e of edges){const d=distPoly(e.pts,gx,gy);if(d<bd){bd=d;best=e}}return best}
+function cutCrossing(p){
+  const mine=edges.filter(e=>e.fp===p.id||e.tp===p.id);mine.forEach(setGeom);let cut=0;
+  for(const e of mine){if(!edges.includes(e))continue;if(edges.some(o=>o!==e&&polyX(e.pts,o.pts))){edges=edges.filter(x=>x!==e);cut++;const m=midOf(e);refundTubes(1,m[0],m[1])}}
+  return cut;
+}
+function connectErr(src,si,mat,tp,ti){
+  if(isPuzzle()){const mt=curL().maxTubes;if(mt>=0&&edges.length>=mt)return mt?`No tubes left (${mt} allowed). Cut one, or make ports touch`:'This level allows no tubes. Make ports touch'}
+  else if(tyc.money<TUBE_COST)return `A tube costs $${TUBE_COST}`;
+  if(tp===src)return 'A part can’t feed itself';
+  const port=TYPES[tp.t].ports[ti];
+  if(port.io==='out')return 'That’s an output. Drag onto an input port';
+  if(port.io==='store'){const m=tp.st.mat[ti];
+    if(m&&m!==mat)return `That slot holds ${MATS[m].name}. Empty it and disconnect it to change its material`;
+    if(edges.some(e=>e.fp===src.id&&e.fi===si&&e.tp===tp.id&&e.ti===ti))return 'Those two are already connected';
+  }else if(port.io==='in'){
+    if(port.mat!==mat)return `That input takes ${MATS[port.mat].name}, not ${MATS[mat].name}`;
+    if(inEdge(tp,ti))return 'That input already has a tube. Tap the tube to cut it first';
+  }else{
+    // relays take any number of incoming tubes, as long as they all carry the same material and don't form a loop
+    if(edges.some(e=>e.fp===src.id&&e.fi===si&&e.tp===tp.id))return 'Those two are already connected';
+    const rm=relayMat(tp);if(rm&&rm!==mat)return `That relay carries ${MATS[rm].name}`;
+    const seen=new Set(),stack=[src];
+    while(stack.length){const n=stack.pop();if(n.id===tp.id)return 'That would loop back on itself';if(seen.has(n.id))continue;seen.add(n.id);
+      if(TYPES[n.t].kind==='relay')for(const e of edges)if(e.tp===n.id){const q=byId.get(e.fp);if(q)stack.push(q)}}
+  }
+  const pts=cubic(portCenter(src.id,si),portCenter(tp.id,ti));
+  if(edges.some(o=>polyX(pts,o.pts)))return 'Tubes can’t cross. Route around through a relay pole';
+  return '';
+}
+
+/* ---------- simulation ---------- */
+function accept(p,i,it){
+  const T=TYPES[p.t],st=p.st;
+  if(T.kind==='storage'){if(!st.mat[i])st.mat[i]=it.mat;if(st.mat[i]===it.mat&&st.cnt[i]<STORE_CAP){st.cnt[i]++;return true}return false}
+  if(isPuzzle()){ // puzzles never back up: every valid input takes whatever arrives
+    if(T.kind==='factory'){st.inb[i]=Math.min(st.inb[i]+1,999);return true}
+    if(T.kind==='relay'){if(st.out.length<20)st.out.push({mat:it.mat,g:it.g,s:0});return true}
+  }
+  if(T.kind==='factory'){if(st.inb[i]<needOf(T,i)*2){st.inb[i]++;return true}return false}
+  if(T.kind==='user'){if(isPuzzle()){st.fill[i]=Math.min(st.fill[i]+1,999);return true}
+    if(!st.full&&st.fill[i]<needOf(T,i)){st.fill[i]++;if(mode==='tycoon')payItem(p,it.mat);return true}return false}
+  if(T.kind==='relay'){if(st.out.length<2){st.out.push({mat:it.mat,g:it.g,s:0});return true}return false}
+  return false;
+}
+function emit(p){
+  const T=TYPES[p.t],st=p.st;if(!st.out||!st.out.length)return;
+  const outs=[];for(const oi of T.outs)for(const e of outEdges(p,oi))outs.push({e});
+  for(const l of links)if(l.fp===p.id)outs.push({l});
+  if(!outs.length)return;
+  for(let k=0;k<outs.length&&st.out.length;k++){const o=outs[(st.rr+k)%outs.length];
+    if(o.e){const e=o.e;if(!e.items.length||e.items[e.items.length-1].s>=GAP){const it=st.out.shift();it.s=0;e.items.push(it);st.rr=(st.rr+k+1)%outs.length}}
+    else{const q=byId.get(o.l.tp),it=st.out[0];if(q&&accept(q,o.l.ti,it)){st.out.shift();o.l.flash=1;o.l.moving.push({t:0,mat:it.mat,g:it.g});st.rr=(st.rr+k+1)%outs.length}}}
+}
+// storage slots release one item per 16th note to whatever they're connected to
+function emitStore(p,dt){const T=TYPES[p.t],st=p.st;
+  for(const i of T.stores){st.tm[i]=Math.min(st.tm[i]+dt,STEP);if(!st.cnt[i]||!st.mat[i]||st.tm[i]<STEP)continue;
+    const outs=[...outEdges(p,i).map(e=>({e})),...links.filter(l=>l.fp===p.id&&l.fi===i).map(l=>({l}))];if(!outs.length)continue;
+    for(let k=0;k<outs.length;k++){const o=outs[(st.rr[i]+k)%outs.length],it=mk(st.mat[i]);
+      if(o.e){const e=o.e;if(!e.items.length||e.items[e.items.length-1].s>=GAP){e.items.push(it);st.cnt[i]--;st.tm[i]=0;st.rr[i]=(st.rr[i]+k+1)%outs.length;break}}
+      else{const q=byId.get(o.l.tp);if(q&&accept(q,o.l.ti,it)){st.cnt[i]--;st.tm[i]=0;o.l.flash=1;o.l.moving.push({t:0,mat:it.mat,g:it.g});st.rr[i]=(st.rr[i]+k+1)%outs.length;break}}}}}
+function step(dt){
+  clock+=dt;
+  for(const l of links){l.flash=Math.max(0,l.flash-dt*1.4);for(const m of l.moving)m.t+=dt*3;if(l.moving.length)l.moving=l.moving.filter(m=>m.t<1)}
+  for(const p of pieces){const T=TYPES[p.t],st=p.st;
+    if(T.kind==='miner'){if(T.outs.length&&st.out.length<2){st.tm+=dt;const per=minerPeriod(p,T);if(st.tm>=per){st.tm-=per;const it=mk(T.outMat);st.out.push(it);soundFor(p,T,it,false)}}}
+    else if(T.kind==='factory'){
+      if(st.proc>=0){st.proc-=dt;if(st.proc<=0){st.proc=0;if(st.out.length<3){const it=mk(T.outMat);st.out.push(it);st.proc=-1;soundFor(p,T,it,true)}}}
+      else if(T.ins.length&&T.outs.length&&T.ins.every(i=>st.inb[i]>=needOf(T,i))){T.ins.forEach(i=>{st.inb[i]-=needOf(T,i)});st.proc=T.time}
+    }
+    if(T.kind==='storage')emitStore(p,dt);else emit(p);
+  }
+  const v=SPD*dt;
+  for(const e of edges){
+    for(let i=0;i<e.items.length;i++){const it=e.items[i],lim=i===0?e.len:e.items[i-1].s-GAP;it.s=lim<it.s?it.s:Math.min(it.s+v,lim)}
+    if(e.items.length&&e.items[0].s>=e.len-1e-6){const tp=byId.get(e.tp);if(tp&&accept(tp,e.ti,e.items[0]))e.items.shift()}
+  }
+  if(mode==='tycoon')tycoonTick(dt);
+}
+
+/* ---------- drawing ---------- */
+function txt(s,x,y,size,col,font){ctx.fillStyle=col;ctx.font=`600 ${size}px ${font||FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s,x,y)}
+function pillTxt(s,x,y,size,col,bg){ctx.font=`600 ${size}px ${FONT}`;const w=ctx.measureText(s).width+6;ctx.fillStyle=bg;ctx.fillRect(x-w/2,y-size*.65,w,size*1.3);txt(s,x,y+1,size,col)}
+const BM={
+  d0:['..####..','.##..##.','.##.###.','.###.##.','.##..##.','.##..##.','..####..','........'],
+  d1:['...##...','..###...','...##...','...##...','...##...','...##...','.######.','........'],
+  note:['....#...','....##..','....#.#.','....#..#','....#...','..###...','.####...','..##....'],
+  pixel:['........','.##..##.','.##..##.','........','........','.##..##.','.##..##.','........'],
+  long:['..######','..######','..#....#','..#....#','..#....#','.##...##','###..###','.#....#.'],
+  sid:['.#.#.#..','#######.','#.....#.','#.###.#.','#.....#.','#######.','.#.#.#..','........'],
+  chars:[
+    ['.##.##..','#######.','#######.','#######.','.#####..','..###...','...#....','........'],
+    ['...#....','..###...','.#####..','#######.','#######.','...#....','..###...','........'],
+    ['...#....','..###...','.#####..','#######.','.#####..','..###...','...#....','........'],
+    ['#.#.#.#.','.#.#.#.#','#.#.#.#.','.#.#.#.#','#.#.#.#.','.#.#.#.#','#.#.#.#.','.#.#.#.#'],
+    ['..####..','.######.','########','########','########','########','.######.','..####..'],
+    ['...##...','...##...','...##...','########','########','...##...','...##...','...##...'],
+    ['#.......','##......','###.....','####....','#####...','######..','#######.','########'],
+    ['........','........','........','........','########','########','########','########'],
+    ['#...#...','.#...#..','..#...#.','...#...#','#...#...','.#...#..','..#...#.','...#...#'],
+  ],
+  sprites:[
+    ['..####..','.#.##.#.','.######.','..####..','########','#.####.#','..#..#..','.##..##.'],
+    ['.##..##.','.######.','..####..','..#..#..','..####..','.######.','.##..##.','........'],
+    ['..####..','.######.','##.##.##','########','########','########','##.##.##','#..#..#.'],
+    ['...##...','..####..','..#..#..','.######.','########','##.##.##','#..##..#','........'],
+    ['...##...','...##...','..####..','.#.##.#.','...##...','..#..#..','.#....#.','#......#'],
+  ],
+};
+function bmRows(mat,g){
+  if(mat==='bit')return g==='0'?BM.d0:BM.d1;
+  if(mat==='byte'){const v=parseInt(g||'A5',16)||0;let r='';for(let i=0;i<8;i++)r+=((v>>(7-i))&1)?'#':'.';return['########','........',r,r,r,r,'........','########']}
+  if(mat==='char')return BM.chars[(+g||0)%BM.chars.length];
+  if(mat==='sprite')return BM.sprites[(+g||0)%BM.sprites.length];
+  if(mat==='petscii'){ // 2x2 tile of four chars, each shrunk to 4x4
+    const f=String(g||'0,5,3,1').split(',').map(n=>BM.chars[(+n||0)%BM.chars.length]);while(f.length<4)f.push(f[f.length-1]);
+    const q=(ch,x,y)=>{const i=x*2,j=y*2;return(ch[j][i]+ch[j][i+1]+ch[j+1][i]+ch[j+1][i+1]).includes('#')?'#':'.'};
+    const rows=[];for(let y=0;y<8;y++){let r='';for(let x=0;x<8;x++){const ch=f[(y<4?0:2)+(x<4?0:1)];r+=q(ch,x%4,y%4)}rows.push(r)}return rows}
+  return BM[mat];
+}
+const bmCache=new Map();
+function bmImg(mat,g,col){const key=mat+'|'+g+'|'+col;let c=bmCache.get(key);if(c)return c;
+  c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');x.fillStyle=col;
+  bmRows(mat,g).forEach((r,j)=>{for(let i=0;i<8;i++)if(r[i]==='#')x.fillRect(i,j,1,1)});bmCache.set(key,c);return c}
+// multicolour mode look: each pair of columns takes one of three colours by its row band
+function multiImg(rows,cols,key){let c=bmCache.get('M'+key);if(c)return c;
+  c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');
+  rows.forEach((r,j)=>{for(let i=0;i<8;i++)if(r[i]==='#'){x.fillStyle=cols[(Math.floor(j/3)+(i>>1))%cols.length];x.fillRect(i,j,1,1)}});bmCache.set('M'+key,c);return c}
+function glyph(mat,g,x,y,r,bg=true){
+  const col=MATS[mat].color;
+  if(bg){const s=r*2;ctx.fillStyle=C.itemBg;ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x-r,y-r,s,s,r*.35);else ctx.rect(x-r,y-r,s,s);ctx.fill();ctx.lineWidth=Math.max(1,r*.14);ctx.strokeStyle=col;ctx.stroke()}
+  if(mat==='byte'){const t='$'+(g||'FF');ctx.font=`700 ${Math.max(6,r*.78)}px ${FONT}`;ctx.fillStyle=col;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,x,y+r*.06);return}
+  if(mat==='sid'){ // little spectrum visualizer; each variant has its own bar count and bounce
+    const v=(+g||0)%6,n=[4,5,6,4,5,3][v],w=r*1.5,bw=w/n,base=y+r*.62,maxH=r*1.25;
+    ctx.fillStyle=col;
+    for(let i=0;i<n;i++){const ph=i*(.9+v*.37)+v,sp=3+((i*7+v*3)%5);
+      const h=maxH*(.22+.78*Math.abs(Math.sin(clock*sp*.9+ph)));ctx.fillRect(x-w/2+i*bw+bw*.12,base-h,bw*.76,h)}
+    ctx.fillRect(x-w/2,base,w,Math.max(1,r*.08));return}
+  if(mat==='color'){ // a 2x2 swatch of C64 colours around the picked one
+    const i=(+g||0)%C64PAL.length,q=r*.62;[0,4,8,11].forEach((d,k)=>{ctx.fillStyle=C64PAL[(i+d)%C64PAL.length];ctx.fillRect(x-q+(k%2)*q,y-q+(k>1?q:0),q,q)});
+    ctx.strokeStyle=EDGE;ctx.lineWidth=1;ctx.strokeRect(x-q,y-q,q*2,q*2);return}
+  if(mat==='mchar'||mat==='msprite'){const [b,...cs]=String(g||(mat==='mchar'?'0,1,4,6':'0,9,6,13')).split(',');
+    const rows=mat==='mchar'?BM.chars[(+b||0)%BM.chars.length]:BM.sprites[(+b||0)%BM.sprites.length];
+    const cols=cs.length?cs.map(n=>C64PAL[(+n||0)%C64PAL.length]):[col];
+    const px=Math.max(1,Math.round(r*1.45/8)),sz=px*8;ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(multiImg(rows,cols,mat+'|'+g),Math.round(x-sz/2),Math.round(y-sz/2),sz,sz);return}
+  let bm=mat,bg2=g;
+  if(mat==='anim'){const fr=String(g||'0,1,2,1').split(',');bm='sprite';bg2=fr[Math.floor(clock*4)%fr.length]}
+  const px=Math.max(1,Math.round(r*1.45/8)),sz=px*8;
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(bmImg(bm,bg2,col),Math.round(x-sz/2),Math.round(y-sz/2),sz,sz);
+  if(mat==='anim'&&r>=8){ctx.fillStyle=col;for(let k=0;k<4;k++){ctx.globalAlpha=k===Math.floor(clock*4)%4?1:.35;ctx.fillRect(x-r*.6+k*r*.32,y+r*.82,r*.22,r*.12)}ctx.globalAlpha=1}
+}
+const D3={'0':['###','#.#','#.#','###'],'1':['.#.','##.','.#.','###']};
+const SPADE=['..#..','.###.','#####','#####','..#..','.###.'];
+const NOTE3=['.#.','.##','.#.','##.','##.'];
+const tileCache=new Map();
+function biomeTile(m,v){
+  const key=m+v;let c=tileCache.get(key);if(c)return c;
+  c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');
+  const R=rng(v*2654435761+m.charCodeAt(0)*40503+7);
+  const P=(x,y,col)=>{g.fillStyle=col;g.fillRect(Math.round(x),Math.round(y),1,1)};
+  const stamp=(rows,x,y,col)=>{g.fillStyle=col;rows.forEach((r,j)=>{for(let i=0;i<r.length;i++)if(r[i]==='#')g.fillRect(Math.round(x)+i,Math.round(y)+j,1,1)})};
+  const line=(x0,y0,x1,y1,col,w=1)=>{x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
+    const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;g.fillStyle=col;
+    for(let n=0;n<200;n++){g.fillRect(x0,y0,w,1);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}};
+  const ground=(a,b,d,n=90)=>{g.fillStyle=a;g.fillRect(0,0,32,32);for(let i=0;i<n;i++)P(R()*32,R()*32,R()<.5?b:d)};
+  if(m==='bit'){
+    ground('#0E2B16','#17401F','#0A2010');
+    for(let i=0;i<10;i++){const x=R()*31|0;P(x,31,'#2F6B2A');P(x,30,'#2F6B2A')}
+    const cols=['#4E8C34','#5FA83C','#6FBF45'];
+    const tree=(cx,rootY,levels,dy,half)=>{
+      line(cx,31,cx,rootY,'#3D6B26',2);
+      const rec=(x,y,l,h)=>{
+        if(l===levels){line(x,y,x,y-1,'#6FBF45');stamp(D3[R()<.5?'0':'1'],x-1,y-6,R()<.25?'#D2FFAA':'#8CF25A');return}
+        for(const s of [-1,1]){const nx=x+s*h,ny=y-dy;line(x,y,nx,ny,cols[Math.min(l,2)]);rec(nx,ny,l+1,h/2)}};
+      rec(cx,rootY,0,half);
+    };
+    if(v%2===0)tree(16,25,3,6,8);else{tree(8,26,2,7,4);tree(24,27,2,7,4)}
+  }else if(m==='note'){
+    ground('#360B2A','#47113A','#280720');
+    const ox=(R()*4|0)-2;
+    line(16+ox,31,16+ox,19,'#7A2350',2);
+    const ends=[[7+ox,13],[25+ox,12],[16+ox,7]].map(([x,y])=>[x+(R()*3|0)-1,y+(R()*3|0)-1]);
+    line(16+ox,22,ends[0][0],ends[0][1]+2,'#A3306A');line(17+ox,21,ends[1][0],ends[1][1]+2,'#A3306A');line(16+ox,19,ends[2][0],ends[2][1]+2,'#A3306A');
+    const leaves=[...ends,[11+ox,18],[22+ox,17]];
+    for(const [x,y] of leaves){stamp(SPADE,x-2,y-3,'#FF4FA3');P(x-1,y-2,'#FFA3D2')}
+    let fruit=leaves.filter(()=>R()<.6).slice(0,3);if(!fruit.length)fruit=[leaves[0]];
+    for(const [x,y] of fruit)stamp(NOTE3,x-1,y+3,'#FFE3F2');
+  }else if(m==='color'){ // Palette Lake: dark water with splashes of the C64 palette
+    ground('#0B1A24','#10283A','#08131C');
+    for(let k=0;k<7;k++){const cx=2+R()*28,cy=2+R()*28,rr=1.5+R()*2.5,col=C64PAL[(R()*C64PAL.length)|0];
+      for(let yy=-rr;yy<=rr;yy++)for(let xx=-rr;xx<=rr;xx++)if(xx*xx+yy*yy<=rr*rr)P(cx+xx,cy+yy,col);P(cx-rr*.4,cy-rr*.4,'#FFFFFF')}
+    for(let k=0;k<5;k++){const y=4+R()*24|0,x=R()*24|0;g.fillStyle='#1E4A63';g.fillRect(x,y,4+R()*6|0,1)}
+  }else if(m==='char'){
+    ground('#0A1F36','#11304F','#071629');
+    const crystal=(cx,base,h,w)=>{
+      for(let t=0;t<h;t++){const y=base-t,hw=Math.max(0,Math.round(w*Math.min(1,(h-t)/(h*.55))));
+        for(let i=-hw;i<=hw;i++)P(cx+i,y,i<0?'#BDEBFF':i===0?'#F0FCFF':'#4FA7DA')}
+      for(let i=-w-1;i<=w+1;i++)P(cx+i,base+1,'#05101E')};
+    const xs=v%2?[6,16,26]:[9,22];
+    for(const x of xs)crystal(x+(R()*3|0)-1,29-(R()*3|0),10+(R()*12|0),2+(R()*2|0));
+    g.globalAlpha=.9;stamp(BM.chars[(R()*BM.chars.length)|0],v%2?12:22,1,'#7FD8FF');g.globalAlpha=1;
+  }else{
+    ground('#3A2412','#4A2F18','#2A190B');
+    for(let k=0;k<5;k++){const rx=R()*32,ry=R()*32,rr=2+R()*3;
+      for(let y=-rr;y<=rr;y++)for(let x=-rr;x<=rr;x++)if(x*x+y*y<=rr*rr)P(rx+x,ry+y,y<-rr*.4?'#7A5530':y>rr*.4?'#24160A':'#5C3D1F')}
+    const sx=v%2?3:19,sy=6+(R()*12|0);
+    g.fillStyle='#1E1208';g.fillRect(sx-1,sy-1,10,10);
+    stamp(BM.sprites[(R()*BM.sprites.length)|0],sx,sy,'#FFC94A');
+    for(let k=0;k<6;k++){const x=R()*30|0,y=R()*30|0;g.fillStyle='#E8A92A';g.fillRect(x,y,2,2);P(x,y,'#FFF0B0')}
+  }
+  tileCache.set(key,c);return c;
+}
+function hashCell(x,y){return((x*73856093)^(y*19349663))>>>0}
+function drawBoard(){
+  const M=N*cs;
+  ctx.fillStyle=C.board;ctx.fillRect(0,0,M,M);
+  ctx.strokeStyle=C.grid;ctx.lineWidth=1;ctx.beginPath();
+  for(let i=1;i<N;i++){ctx.moveTo(Math.round(i*cs)+.5,0);ctx.lineTo(Math.round(i*cs)+.5,M);ctx.moveTo(0,Math.round(i*cs)+.5);ctx.lineTo(M,Math.round(i*cs)+.5)}ctx.stroke();
+  ctx.imageSmoothingEnabled=false;
+  for(const [k,m] of deps){const [x,y]=k.split(',').map(Number);
+    ctx.drawImage(biomeTile(m,hashCell(x,y)%4),Math.floor(x*cs),Math.floor(y*cs),Math.ceil(cs)+1,Math.ceil(cs)+1)}
+  if(mode==='tycoon'){ctx.strokeStyle=C.outline;ctx.lineWidth=2;ctx.strokeRect(-1,-1,M+2,M+2)}
+}
+function drawBody(T,cells,px,py,s,alpha,col){
+  ctx.globalAlpha=alpha;
+  const set=new Set(cells.map(c=>K(c[0],c[1])));
+  if(T.kind==='relay'){const [a,b]=cells[0];
+    ctx.fillStyle=C.relay;ctx.fillRect(px+a*s+s*.18,py+b*s+s*.18,s*.64,s*.64);ctx.strokeStyle=C.outline;ctx.lineWidth=Math.max(1,s*.04);ctx.strokeRect(px+a*s+s*.18,py+b*s+s*.18,s*.64,s*.64);
+    ctx.globalAlpha=1;return}
+  ctx.fillStyle=col||T.color||C[T.kind];for(const [a,b] of cells)ctx.fillRect(px+a*s,py+b*s,s,s);
+  const bv=Math.max(1,Math.round(s*.06));
+  ctx.fillStyle='rgba(255,255,255,.35)';
+  for(const [a,b] of cells){if(!set.has(K(a,b-1)))ctx.fillRect(px+a*s,py+b*s,s,bv);if(!set.has(K(a-1,b)))ctx.fillRect(px+a*s,py+b*s,bv,s)}
+  ctx.fillStyle='rgba(0,0,0,.28)';
+  for(const [a,b] of cells){if(!set.has(K(a,b+1)))ctx.fillRect(px+a*s,py+(b+1)*s-bv,s,bv);if(!set.has(K(a+1,b)))ctx.fillRect(px+(a+1)*s-bv,py+b*s,bv,s)}
+  ctx.strokeStyle=EDGE;ctx.lineWidth=Math.max(1.5,s*.06);ctx.lineCap='square';ctx.beginPath();
+  for(const [a,b] of cells){const x0=px+a*s,y0=py+b*s,x1=x0+s,y1=y0+s;
+    if(!set.has(K(a-1,b))){ctx.moveTo(x0,y0);ctx.lineTo(x0,y1)}
+    if(!set.has(K(a+1,b))){ctx.moveTo(x1,y0);ctx.lineTo(x1,y1)}
+    if(!set.has(K(a,b-1))){ctx.moveTo(x0,y0);ctx.lineTo(x1,y0)}
+    if(!set.has(K(a,b+1))){ctx.moveTo(x0,y1);ctx.lineTo(x1,y1)}}
+  ctx.stroke();ctx.globalAlpha=1;
+}
+function arc(x,y,r,f,col,w){if(f<=0)return;ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.arc(x,y,r,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,f));ctx.stroke()}
+function check(x,y,s,col){ctx.strokeStyle=col;ctx.lineWidth=Math.max(2,s*.07);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-s*.12,y);ctx.lineTo(x-s*.03,y+s*.09);ctx.lineTo(x+s*.14,y-s*.1);ctx.stroke()}
+function drawPorts(T,cells,px,py,s,st,alpha,p){
+  ctx.globalAlpha=alpha;
+  const portCells=new Set(T.ports.map(pt=>pt.c));
+  if(T.kind==='user'){if(T.short&&s>=16){const xs=cells.map(c=>c[0]),ys=cells.map(c=>c[1]);
+      const lx=px+(Math.min(...xs)+Math.max(...xs)+1)*s/2,ly=py+(Math.min(...ys)+Math.max(...ys)+1)*s/2;
+      const fs=Math.max(8,Math.min(16,s*.22));ctx.font=`${fs}px ${DFONT}`;const w=ctx.measureText(T.short).width+8;ctx.fillStyle=C.user;ctx.fillRect(lx-w/2,ly-fs*.7,w,fs*1.4);txt(T.short,lx,ly+1,fs,C.white,DFONT)}}
+  else if(T.short&&s>=18){const ci=cells.findIndex((c,i)=>!portCells.has(i));if(ci>=0){const [a,b]=cells[ci];txt(T.short,px+(a+.5)*s,py+(b+.5)*s+1,Math.max(7,Math.min(14,s*(T.short.length>3?.18:.24))),EDGE,DFONT)}}
+  T.ports.forEach((pt,i)=>{const cell=cells[pt.c];if(!cell)return;const [a,b]=cell,x=px+(a+.5)*s,y=py+(b+.5)*s,r=s*.26;
+    if(pt.io==='store'){const m=st?st.mat[i]:null,h=r*1.05;
+      ctx.fillStyle=C.itemBg;ctx.fillRect(x-h,y-h,h*2,h*2);
+      ctx.strokeStyle=m?MATS[m].color:EDGE;ctx.lineWidth=Math.max(1.5,s*.05);if(!m)ctx.setLineDash([Math.max(2,s*.06),Math.max(2,s*.05)]);
+      ctx.strokeRect(x-h,y-h,h*2,h*2);ctx.strokeRect(x-h+s*.05,y-h+s*.05,h*2-s*.1,h*2-s*.1);ctx.setLineDash([]);
+      if(m){glyph(m,'',x,y-(s>=18?s*.04:0),r*.75,false);
+        if(s>=18){const f=st.cnt[i]/STORE_CAP;ctx.fillStyle=EDGE;ctx.fillRect(x-h,y+h-s*.07,h*2,s*.07);ctx.fillStyle=MATS[m].color;ctx.fillRect(x-h,y+h-s*.07,h*2*f,s*.07);
+          pillTxt(`${st.cnt[i]}/${STORE_CAP}`,x,y+s*.37,Math.max(7,Math.min(12,s*.18)),C.white,EDGE)}}
+      return}
+    if(pt.io==='relay'){const m=p?relayMat(p):null;ctx.fillStyle=C.itemBg;ctx.beginPath();ctx.arc(x,y,r*.75,0,7);ctx.fill();ctx.strokeStyle=m?MATS[m].color:C.outline;ctx.lineWidth=Math.max(1.5,s*.06);ctx.stroke();
+      if(st&&st.out.length){ctx.fillStyle=MATS[st.out[0].mat].color;ctx.beginPath();ctx.arc(x,y,r*.3,0,7);ctx.fill()}return}
+    const col=MATS[pt.mat].color;
+    if(pt.io==='out'){glyph(pt.mat,'',x,y,r);ctx.strokeStyle=col;ctx.lineWidth=Math.max(1.5,s*.05);ctx.beginPath();ctx.arc(x,y,r+s*.06,0,7);ctx.stroke();
+      if(st){if(T.kind==='miner')arc(x,y,r+s*.13,st.tm/(st.period||T.period),C.white,Math.max(1,s*.035));else if(st.proc>0)arc(x,y,r+s*.13,1-st.proc/T.time,C.white,Math.max(1,s*.035));}}
+    else{const yy=st&&s>=18?y-s*.08:y;
+      ctx.fillStyle=C.itemBg;ctx.beginPath();ctx.arc(x,yy,r,0,7);ctx.fill();ctx.setLineDash([Math.max(2,s*.06),Math.max(2,s*.05)]);ctx.strokeStyle=col;ctx.lineWidth=Math.max(1.2,s*.04);ctx.stroke();ctx.setLineDash([]);
+      ctx.globalAlpha=alpha*.85;glyph(pt.mat,'',x,yy,r*.8,false);ctx.globalAlpha=alpha;
+      if(st){const have=T.kind==='user'?st.fill[i]:st.inb[i],need=needOf(T,i),done=T.kind==='user'&&have>=need;
+        if(T.kind==='user')arc(x,yy,r+s*.07,have/need,done?'#2E9E3A':col,Math.max(2,s*.06));
+        else if(mode!=='tycoon')arc(x,yy,r+s*.07,Math.min(1,have/need),col,Math.max(2,s*.06));
+        if(s>=18){const fs=Math.max(7,Math.min(12,s*.19));
+          if(mode==='tycoon')pillTxt(`${have}/${need}`,x,y+s*.37,fs,done?C.ok:C.white,EDGE);
+          else if(done)check(x,y+s*.36,s,'#2E9E3A')}}
+      else if(s>=30&&showNums())pillTxt('×'+pt.need,x+s*.28,y+s*.36,Math.max(8,Math.min(12,s*.2)),C.white,EDGE)}
+  });
+  ctx.globalAlpha=1;
+}
+function drawLink(l){
+  const ax=l.a[0]*cs,ay=l.a[1]*cs,bx=l.b[0]*cs,by=l.b[1]*cs,col=MATS[l.mat].color;
+  ctx.lineCap='butt';
+  ctx.strokeStyle='#150F3F';ctx.lineWidth=cs*.3;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+  ctx.strokeStyle=col;ctx.globalAlpha=.35+.5*l.flash;ctx.lineWidth=cs*.2;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+  if(l.flash>0){ctx.globalAlpha=.9*l.flash;ctx.strokeStyle=C.white;ctx.lineWidth=cs*.05;ctx.setLineDash([cs*.06,cs*.1]);ctx.lineDashOffset=-clock*cs*.6;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();ctx.setLineDash([]);ctx.lineDashOffset=0}
+  ctx.globalAlpha=1;
+  for(const m of l.moving){const t=m.t;glyph(m.mat,m.g,ax+(bx-ax)*t,ay+(by-ay)*t,cs*.15)}
+}
+function drawTube(pts,mat,alpha,dashed,bad){
+  ctx.globalAlpha=alpha;ctx.lineCap='round';ctx.lineJoin='round';
+  const path=()=>{ctx.beginPath();ctx.moveTo(pts[0][0]*cs,pts[0][1]*cs);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0]*cs,pts[i][1]*cs)};
+  if(dashed)ctx.setLineDash([cs*.16,cs*.12]);
+  path();ctx.strokeStyle='#150F3F';ctx.lineWidth=cs*.3;ctx.stroke();
+  path();ctx.strokeStyle=bad?C.bad:MATS[mat].color;ctx.globalAlpha=alpha*(dashed?.9:.42);ctx.lineWidth=cs*.19;ctx.stroke();
+  ctx.setLineDash([]);ctx.globalAlpha=1;
+}
+function drawTray(){
+  const L=curL();
+  ctx.fillStyle=C.tray;ctx.fillRect(0,trayTop,W,H-trayTop);
+  ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=C.trayHead;ctx.font=`11px ${DFONT}`;
+  ctx.fillText(editing&&edTool==='paint'?'PARTS BIN PREVIEW':(drag&&drag.moved&&drag.mode==='move'?'DROP HERE TO REMOVE':'PARTS BIN'),8,trayTop+15);
+  ctx.textAlign='right';const mt=L.maxTubes;
+  ctx.fillStyle=mt>=0&&edges.length>=mt?C.bad:C.trayHead;ctx.fillText(mt<0?`TUBES ${edges.length}`:`TUBES ${edges.length}/${mt}`,W-8,trayTop+15);
+  ctx.textAlign='left';
+  if(!slots.length){ctx.fillStyle=C.dim;ctx.font=`12px ${FONT}`;ctx.fillText('Empty. Add parts in the editor.',8,trayTop+44)}
+  for(const sl of slots){const T=TYPES[sl.t],n=inv[sl.t]||0,cells=T.cells,b=bbox(cells),s=ts*Math.min(1,3/Math.max(b.w,b.h));
+    const hot=hover&&hover.slot===sl;
+    ctx.fillStyle=hot?'#3A2E86':'#33287A';ctx.fillRect(sl.x,sl.y,sl.w,sl.h);
+    const px=sl.x+(sl.w-b.w*s)/2,py=sl.y+4+(3*ts-b.h*s)/2,a=n>0?1:.3;
+    drawBody(T,cells,px,py,s,a);drawPorts(T,cells,px,py,s,null,a);
+    txt('×'+n,sl.x+sl.w/2,sl.y+sl.h-9,11,n>0?C.white:C.dim);}
+}
+function drawDrawer(){
+  ctx.fillStyle=C.tray;ctx.fillRect(0,trayTop,W,H-trayTop);ctx.fillStyle=C.outline;ctx.fillRect(0,trayTop,W,2);
+  ctx.textAlign='left';ctx.textBaseline='middle';
+  for(const g of groupLabels){ctx.font=`10px ${DFONT}`;ctx.fillStyle=g.col;ctx.fillText(g.text,g.x,g.y)}
+  if(drag&&drag.moved&&drag.mode==='move'&&TYPES[drag.t].kind!=='user'){ctx.textAlign='right';ctx.font=`11px ${DFONT}`;ctx.fillStyle=C.ok;ctx.fillText(`DROP HERE TO SELL FOR $${Math.floor(PRICE[drag.t]/2)}`,W-10,trayTop+15)}
+  for(const sl of slots){const T=TYPES[sl.t],price=PRICE[sl.t],afford=tyc.money>=price,cells=T.cells,b=bbox(cells),s=ts*Math.min(1,3/Math.max(b.w,b.h));
+    const hot=hover&&hover.slot===sl&&afford;
+    ctx.fillStyle=hot?'#3A2E86':'#33287A';ctx.fillRect(sl.x,sl.y,sl.w,sl.h);
+    const px=sl.x+(sl.w-b.w*s)/2,py=sl.y+5+(3*ts-b.h*s)/2,a=afford?1:.4;
+    drawBody(T,cells,px,py,s,a);drawPorts(T,cells,px,py,s,null,a);
+    // recipe strip: inputs (or the field a miner needs) → big icon of the output
+    ctx.globalAlpha=a;const cy=sl.y+3*ts+24;
+    if(T.outMat){const items=T.kind==='miner'?[{tile:T.mine}]:T.ins.map(i=>({mat:T.ports[i].mat}));
+      const smallW=18,arrowW=13,bigR=13,total=items.length*smallW+arrowW+bigR*2;let x=sl.x+(sl.w-total)/2;
+      for(const it of items){if(it.tile){ctx.imageSmoothingEnabled=false;ctx.drawImage(biomeTile(it.tile,0),x,cy-8,16,16)}else glyph(it.mat,'',x+8,cy,7);x+=smallW}
+      txt('→',x+arrowW/2-1,cy,12,C.dim);x+=arrowW;glyph(T.outMat,'',x+bigR,cy,bigR)}
+    else if(T.kind==='storage')txt(`${T.stores.length} × ${STORE_CAP}`,sl.x+sl.w/2,cy,11,C.white,DFONT);
+    else txt('SPLIT · MERGE',sl.x+sl.w/2,cy,9,C.dim,DFONT);
+    ctx.globalAlpha=1;
+    txt('$'+price,sl.x+sl.w/2,sl.y+sl.h-9,12,afford?C.ok:C.bad)}
+}
+function drawHud(){
+  const t=tierOf(tyc.earned),line2=`earned $${Math.floor(tyc.earned)} · ${tyc.served} filled`+(t+1<TIER_AT.length?` · ${TIER_NAME[t+1]} at $${TIER_AT[t+1]}`:'');
+  ctx.font=`11px ${FONT}`;const w=Math.max(130,ctx.measureText(line2).width+24);
+  ctx.fillStyle='rgba(28,20,82,.88)';ctx.fillRect(8,8,w,52);ctx.strokeStyle=C.outline;ctx.lineWidth=1;ctx.strokeRect(8.5,8.5,w-1,51);
+  ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=`22px ${DFONT}`;ctx.fillStyle=C.ok;ctx.fillText('$'+Math.floor(tyc.money),18,27);
+  ctx.font=`11px ${FONT}`;ctx.fillStyle=C.dim;ctx.fillText(line2,18,48);
+}
+function ghostInfo(d){
+  if(!d||!d.moved||(d.mode!=='new'&&d.mode!=='move'))return null;
+  if(d.sy>=trayTop)return{free:true,px:d.sx-d.offX*cs,py:d.sy-d.offY*cs};
+  const x=Math.round(d.mx/cs-d.offX),y=Math.round(d.my/cs-d.offY);
+  return{x,y,err:placeErr(d.t,d.cells,x,y,d.p||null),px:x*cs,py:y*cs};
+}
+const greyPulse=k=>{const v=Math.round(150+k*45);return `rgb(${v},${v},${v+8})`};
+function draw(){
+  const ty=mode==='tycoon';
+  ctx.clearRect(0,0,W,H);
+  if(editing&&edTool==='paint'){
+    drawBoard();
+    for(const p of pieces){drawBody(TYPES[p.t],p.cells,p.x*cs,p.y*cs,cs,.35)}
+    if(hover&&hover.cell){ctx.strokeStyle=brush?MATS[brush].color:C.bad;ctx.lineWidth=2;ctx.strokeRect(hover.cell[0]*cs+2,hover.cell[1]*cs+2,cs-4,cs-4)}
+    drawTray();return}
+  if(ty){ctx.fillStyle='#1C1452';ctx.fillRect(0,0,W,trayTop);ctx.save();ctx.beginPath();ctx.rect(0,0,W,trayTop);ctx.clip();ctx.translate(-Math.round(camX),-Math.round(camY))}
+  drawBoard();
+  const lifted=drag&&drag.moved&&drag.mode==='move'?drag.p:null;
+  const ghostT=drag&&drag.moved&&(drag.mode==='new'||drag.mode==='move')?drag.t:null;
+  if(ghostT&&TYPES[ghostT].kind==='miner'){
+    const m=TYPES[ghostT].mine;ctx.fillStyle=MATS[m].color;ctx.globalAlpha=.1;
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!deps.has(K(x,y))&&nearDeposit(x,y,m))ctx.fillRect(x*cs,y*cs,cs,cs);ctx.globalAlpha=1;}
+  const pulse=.5+.5*Math.sin(clock*6);
+  // local check only: a part is "open" when one of its own ports still needs a connection (no pipeline-wide judgement)
+  const openPorts=p=>{const T=TYPES[p.t];
+    const hasIn=i=>edges.some(e=>e.tp===p.id&&e.ti===i)||links.some(l=>l.tp===p.id&&l.ti===i);
+    const outOk=T.outs.some(i=>edges.some(e=>e.fp===p.id&&e.fi===i)||links.some(l=>l.fp===p.id&&l.fi===i));
+    return[...T.ins.filter(i=>!hasIn(i)),...(T.kind!=='relay'&&T.kind!=='user'&&!outOk?T.outs:[])]};
+  const openMap=new Map();for(const p of pieces)if(!p.st.full)openMap.set(p.id,openPorts(p));
+  for(const p of pieces){if(p===lifted)continue;drawBody(TYPES[p.t],p.cells,p.x*cs,p.y*cs,cs,1,p.st.full?greyPulse(pulse):null);
+    if((openMap.get(p.id)||[]).length&&!(ty&&TYPES[p.t].kind==='user')){ctx.fillStyle='rgba(12,8,40,.42)';for(const [a,b] of p.cells)ctx.fillRect((p.x+a)*cs,(p.y+b)*cs,cs,cs)}}
+  for(const l of links){if(lifted&&(l.fp===lifted.id||l.tp===lifted.id))continue;drawLink(l)}
+  for(const e of edges){if(lifted&&(e.fp===lifted.id||e.tp===lifted.id))continue;drawTube(e.pts,e.mat,1,false,hover&&hover.tube===e)}
+  for(const e of edges){if(lifted&&(e.fp===lifted.id||e.tp===lifted.id))continue;for(const it of e.items){const [x,y]=ptAt(e,it.s);glyph(it.mat,it.g,x*cs,y*cs,cs*.19)}}
+  for(const p of pieces){if(p===lifted)continue;drawPorts(TYPES[p.t],p.cells,p.x*cs,p.y*cs,cs,p.st,1,p)}
+  // mark only the ports that still need a connection: every input, and the output side if nothing leaves it
+  for(const p of pieces){if(p===lifted)continue;
+    for(const i of openMap.get(p.id)||[]){const [cx,cy]=portCell(p,i),r=cs*.13*(1+.15*pulse),bx=(cx+1)*cs-r-3,by=cy*cs+r+3;
+      ctx.fillStyle='#FFC94A';ctx.beginPath();ctx.arc(bx,by,r,0,7);ctx.fill();ctx.strokeStyle=EDGE;ctx.lineWidth=1.5;ctx.stroke();txt('!',bx,by+1,r*1.5,EDGE,DFONT)}}
+  for(const p of pieces){if(p===lifted||!p.st.full)continue;const b=bbox(p.cells),fx=(p.x+b.w/2)*cs,fy=(p.y+b.h/2)*cs,fs=cs*.42*(1+.08*pulse);
+    ctx.font=`${fs}px ${DFONT}`;const w=ctx.measureText('FULL!').width+10;ctx.fillStyle=EDGE;ctx.fillRect(fx-w/2,fy-fs*.7,w,fs*1.4);txt('FULL!',fx,fy+1,fs,C.white,DFONT)}
+  if(editing&&selPart){ctx.strokeStyle=C.ok;ctx.lineWidth=2;ctx.setLineDash([4,3]);for(const p of pieces)if(p.t===selPart&&p!==lifted)for(const [a,b] of p.cells)ctx.strokeRect((p.x+a)*cs+3,(p.y+b)*cs+3,cs-6,cs-6);ctx.setLineDash([])}
+  if(lifted)for(const e of edges)if(e.fp===lifted.id||e.tp===lifted.id)drawTube(e.pts,e.mat,.25,true);
+  if(drag&&drag.mode==='wire'&&drag.moved){
+    const A=portCenter(drag.src.id,drag.si);let B=[drag.mx/cs,drag.my/cs],bad=false;
+    if(drag.target){B=portCenter(drag.target.p.id,drag.target.i);bad=!!drag.target.err}
+    drawTube(cubic(A,B),drag.mat,.95,true,bad);
+    if(drag.target){ctx.strokeStyle=bad?C.bad:C.ok;ctx.lineWidth=2;ctx.beginPath();ctx.arc(B[0]*cs,B[1]*cs,cs*.42,0,7);ctx.stroke()}}
+  for(const f of floats){ctx.globalAlpha=Math.min(1,f.t);txt(f.text,f.x*cs,(f.y-(1.8-f.t)*.6)*cs,Math.max(11,cs*.3),f.col,DFONT);ctx.globalAlpha=1}
+  const g=ghostInfo(drag);
+  if(g&&!g.free){const T=TYPES[drag.t];drawBody(T,drag.cells,g.px,g.py,cs,.85);drawPorts(T,drag.cells,g.px,g.py,cs,null,.85);
+    ctx.fillStyle=g.err?C.bad:C.ok;ctx.globalAlpha=.22;for(const [a,b] of drag.cells)ctx.fillRect(g.px+a*cs,g.py+b*cs,cs,cs);ctx.globalAlpha=1;
+    if(ty&&T.kind==='miner'&&!g.err){const n=reachCount(drag.t,drag.cells,g.x,g.y),label=`${n} cell${n===1?'':'s'} · ${periodFor(n)}s`;
+      ctx.font=`600 12px ${FONT}`;const w=ctx.measureText(label).width+10;ctx.fillStyle=EDGE;ctx.fillRect(g.px,g.py-20,w,17);txt(label,g.px+w/2,g.py-11,12,n>=4?C.ok:C.white)}}
+  if(ty){ctx.restore();drawHud();drawDrawer()}else drawTray();
+  if(g&&g.free){const T=TYPES[drag.t];drawBody(T,drag.cells,g.px,g.py,cs,.85);drawPorts(T,drag.cells,g.px,g.py,cs,null,.85)}
+}
+
+/* ---------- status ---------- */
+let stTimer=0;
+const idle=()=>mode==='tycoon'?'Drag parts from the drawer onto the map. Press ? Help for the controls.':editing?(edTool==='paint'?'Paint fields on the board, then set up the parts in the bin.':'Build your solution from the bin. Tap a part to edit it.'):'Drag a part from the bin onto the board.';
+function setStatus(msg,kind){const s=$('status');s.textContent=msg||idle();s.className=kind||'';clearTimeout(stTimer);if(msg)stTimer=setTimeout(()=>{s.textContent=idle();s.className=''},3600)}
+function describe(t){const T=TYPES[t],nums=showNums();
+  if(T.kind==='miner')return `${T.name}: mines ${MATS[T.outMat].name} within 2 cells of the ${SEAM_NAME[T.mine]}.`;
+  if(T.kind==='storage')return `${T.name}: ${T.stores.length} slots, ${STORE_CAP} items each. A slot takes the material of what you connect to it and passes it on; an empty, unconnected slot forgets its material.`;
+  if(T.kind==='relay')return 'RELAY POLE: drag tubes into its centre, then drag onward from it to bend, split or merge lines of the same material.';
+  const ins=T.ins.map(i=>(nums?T.ports[i].need+' ':'')+MATS[T.ports[i].mat].name);
+  if(T.kind==='factory')return `${T.name}: `+ins.join(' + ')+' → '+MATS[T.outMat].name+'.';
+  return `${T.name}: wants `+ins.join(', ')+(mode==='tycoon'?' · pays '+T.ins.map(i=>`$${VAL[T.ports[i].mat]} per ${MATS[T.ports[i].mat].name}`).join(', '):'')+'.';}
+function placedMsg(p){
+  if(mode==='tycoon'&&TYPES[p.t].kind==='miner'){const n=p.st.reach||0;return `${TYPES[p.t].name} reaches ${n} ${SEAM_NAME[TYPES[p.t].mine]} cell${n===1?'':'s'}: one ${MATS[TYPES[p.t].outMat].name} every ${p.st.period} s.`+(n<4?' Reach 4 or more cells to mine much faster.':'')}
+  const n=links.filter(l=>l.fp===p.id||l.tp===p.id).length;return n?`${TYPES[p.t].name} placed. ${n} port${n>1?'s':''} connected by touching.`:describe(p.t)}
+
+/* ---------- input ---------- */
+function scr(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*(W/r.width),(e.clientY-r.top)*(H/r.height)]}
+const toW=(sx,sy)=>mode==='tycoon'?[sx+Math.round(camX),sy+Math.round(camY)]:[sx,sy];
+function slotAt(x,y){return slots.find(s=>x>=s.x&&x<s.x+s.w&&y>=s.y&&y<s.y+s.h)}
+function cancelDrag(){if(drag&&['new','move','wire'].includes(drag.mode)&&drag.moved)setStatus('Cancelled');drag=null}
+function rightClick(sx,sy){
+  if(editing&&edTool==='paint')return;
+  if(sy>=trayTop){const sl=slotAt(sx,sy);if(sl&&mode==='tycoon')setStatus(slotInfo(sl.t));return}
+  const [mx,my]=toW(sx,sy),p=occ.get(K(Math.floor(mx/cs),Math.floor(my/cs)));
+  if(p){if(mode==='tycoon'&&TYPES[p.t].kind==='user'){setStatus('Orders stay on the map. Drag them to move them.','bad');return}
+    removePiece(p);layoutChanged();setStatus(TYPES[p.t].name+(mode==='tycoon'?` sold for $${Math.floor(PRICE[p.t]/2)}`:' returned to the bin'));if(editing)renderPartList();return}
+  const t=tubeAt(mx/cs,my/cs);if(t){edges=edges.filter(x=>x!==t);const m=midOf(t);refundTubes(1,m[0],m[1]);layoutChanged();setStatus('Tube cut'+(mode==='tycoon'?`, $${TUBE_REFUND} back`:''))}
+}
+function startPinch(){const [a,b]=[...ptrs.values()];pinch={d0:Math.hypot(a.sx-b.sx,a.sy-b.sy)||1,z0:zoom,mx:(a.sx+b.sx)/2,my:(a.sy+b.sy)/2}}
+function updatePinch(){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.sx-b.sx,a.sy-b.sy)||1,mx=(a.sx+b.sx)/2,my=(a.sy+b.sy)/2;
+  camX-=mx-pinch.mx;camY-=my-pinch.my;pinch.mx=mx;pinch.my=my;setZoom(pinch.z0*d/pinch.d0,mx,my)}
+cv.addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault()});
+cv.addEventListener('auxclick',e=>e.preventDefault());
+cv.addEventListener('contextmenu',e=>{e.preventDefault();if(drag&&drag.mode!=='pan')cancelDrag()});
+cv.addEventListener('wheel',e=>{if(mode!=='tycoon')return;const [sx,sy]=scr(e);if(sy>=trayTop)return;e.preventDefault();setZoom(zoom*Math.exp(-e.deltaY*.0015),sx,sy)},{passive:false});
+cv.addEventListener('pointerdown',e=>{
+  const [sx,sy]=scr(e);
+  ptrs.set(e.pointerId,{sx,sy,inMap:sy<trayTop});
+  if(e.button===1){e.preventDefault();if(mode==='tycoon'){cv.setPointerCapture(e.pointerId);drag={mode:'pan',id:e.pointerId,lsx:sx,lsy:sy,moved:true};cv.style.cursor='grabbing'}return}
+  if(e.button===2){e.preventDefault();if(drag&&drag.mode!=='pan'){cancelDrag();return}rightClick(sx,sy);return}
+  if(mode==='tycoon'&&e.pointerType==='touch'&&ptrs.size>=2){const v=[...ptrs.values()];if(v.length===2&&v.every(q=>q.inMap)){drag=null;startPinch()}return}
+  const [mx,my]=toW(sx,sy);
+  if(editing&&edTool==='paint'){cv.setPointerCapture(e.pointerId);if(sy<trayTop){drag={mode:'paint',id:e.pointerId};paint(Math.floor(mx/cs),Math.floor(my/cs))}return}
+  cv.setPointerCapture(e.pointerId);
+  const base={id:e.pointerId,x0:sx,y0:sy,sx,sy,mx,my,moved:false};
+  if(sy<trayTop){
+    const gx=mx/cs,gy=my/cs,cx=Math.floor(gx),cy=Math.floor(gy),p=occ.get(K(cx,cy));
+    if(p){const T=TYPES[p.t],pi=portAt(p,cx,cy),dc=Math.hypot(gx-cx-.5,gy-cy-.5);
+      if(pi>=0&&dc<.36){const pt=T.ports[pi];
+        if(pt.io==='out'){drag={mode:'wire',src:p,si:pi,mat:pt.mat,...base};return}
+        if(pt.io==='relay'){const ie=inEdge(p,0);if(ie){drag={mode:'wire',src:p,si:0,mat:ie.mat,...base};return}}
+        if(pt.io==='store'&&p.st.mat[pi]){drag={mode:'wire',src:p,si:pi,mat:p.st.mat[pi],...base};return}}
+      drag={mode:'move',p,t:p.t,cells:p.cells.map(c=>[...c]),offX:gx-p.x,offY:gy-p.y,...base};return}
+    drag={mode:'none',...base};return}
+  const sl=slotAt(sx,sy);
+  if(sl&&mode==='tycoon'&&tyc.money<PRICE[sl.t]){setStatus(`${TYPES[sl.t].name} costs $${PRICE[sl.t]}. You have $${Math.floor(tyc.money)}.`,'bad');drag={mode:'none',slot:null,...base};return}
+  const have=sl?(mode==='tycoon'?1:(inv[sl.t]||0)):0;
+  if(sl&&have>0){const cells=TYPES[sl.t].cells.map(c=>[...c]),b=bbox(cells);drag={mode:'new',t:sl.t,cells,offX:b.w/2,offY:b.h/2,slot:sl,...base}}
+  else drag={mode:'none',slot:sl,...base};
+});
+cv.addEventListener('pointermove',e=>{
+  const [sx,sy]=scr(e);
+  const q=ptrs.get(e.pointerId);if(q){q.sx=sx;q.sy=sy}
+  if(pinch){if(ptrs.size>=2)updatePinch();return}
+  const [mx,my]=toW(sx,sy);
+  if(editing&&edTool==='paint'){hover=sy<trayTop?{cell:[Math.floor(mx/cs),Math.floor(my/cs)]}:null;cv.style.cursor=hover?'crosshair':'default';
+    if(drag&&drag.mode==='paint'&&hover)paint(hover.cell[0],hover.cell[1]);return}
+  if(!drag){hover=null;
+    if(sy<trayTop){const t=tubeAt(mx/cs,my/cs),p=occ.get(K(Math.floor(mx/cs),Math.floor(my/cs)));hover={tube:p?null:t,p};lastHoverSlot=null}
+    else{const sl=slotAt(sx,sy);hover={slot:sl};if(sl&&sl!==lastHoverSlot&&mode==='tycoon')setStatus(slotInfo(sl.t));lastHoverSlot=sl}
+    cv.style.cursor=hover.tube||hover.p||hover.slot?'pointer':(mode==='tycoon'&&sy<trayTop?'grab':'default');return}
+  if(drag.id!==e.pointerId)return;
+  if((e.buttons&2)&&['new','move','wire'].includes(drag.mode)){cancelDrag();return}
+  if(drag.mode==='pan'){camX-=sx-drag.lsx;camY-=sy-drag.lsy;drag.lsx=sx;drag.lsy=sy;clampCam();return}
+  drag.sx=sx;drag.sy=sy;drag.mx=mx;drag.my=my;
+  if(!drag.moved&&Math.hypot(sx-drag.x0,sy-drag.y0)>5)drag.moved=true;
+  if(drag.mode==='none'&&mode==='tycoon'&&drag.moved&&drag.y0<trayTop){drag.mode='pan';camX-=sx-drag.x0;camY-=sy-drag.y0;drag.lsx=sx;drag.lsy=sy;clampCam();cv.style.cursor='grabbing';return}
+  if(drag.mode==='wire'){drag.target=null;
+    if(sy<trayTop){const cx=Math.floor(mx/cs),cy=Math.floor(my/cs),p=occ.get(K(cx,cy));
+      if(p&&p!==drag.src){const i=portAt(p,cx,cy);if(i>=0)drag.target={p,i,err:connectErr(drag.src,drag.si,drag.mat,p,i)}}}}
+});
+function rotateDrag(){
+  if(!drag||(drag.mode!=='new'&&drag.mode!=='move'))return;drag.cells=rot(drag.cells);const b=bbox(drag.cells);
+  const t=drag.offX;drag.offX=Math.min(b.w-.5,Math.max(.5,b.w-drag.offY));drag.offY=Math.min(b.h-.5,Math.max(.5,t))}
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
+  if(e.key==='r'||e.key==='R')rotateDrag();
+  if(e.key==='Escape')cancelDrag()});
+function tryRotate(p){
+  // try a quarter turn first; if there's no room, try a half turn, then three quarters
+  let cells=p.cells;
+  for(let turn=1;turn<=3;turn++){cells=rot(cells);
+    for(const [dx,dy] of [[0,0],[-1,0],[0,-1],[-1,-1],[1,0],[0,1]]){
+      if(!placeErr(p.t,cells,p.x+dx,p.y+dy,p)){p.cells=cells;p.x+=dx;p.y+=dy;rebuildOcc();const c=cutCrossing(p);layoutChanged();
+        setStatus(c?`Rotated. ${c} tube${c>1?'s':''} crossed and ${c>1?'were':'was'} cut.`:placedMsg(p),c?'bad':'');return}}}
+  setStatus('No room to rotate here','bad');
+}
+function endPointer(e){
+  ptrs.delete(e.pointerId);
+  if(pinch){if(ptrs.size<2)pinch=null;drag=null;return true}
+  return false;
+}
+cv.addEventListener('pointerup',e=>{
+  if(endPointer(e))return;
+  if(!drag||drag.id!==e.pointerId)return;
+  const d=drag;drag=null;
+  if(mode==='tycoon')cv.style.cursor='grab';
+  if(d.mode==='paint'||d.mode==='pan')return;
+  if(!d.moved){
+    if(d.mode==='wire'){setStatus(describe(d.src.t));return}
+    if(d.sy<trayTop){const t=tubeAt(d.mx/cs,d.my/cs);
+      if(t&&(d.mode==='none'||!(d.p&&portAt(d.p,Math.floor(d.mx/cs),Math.floor(d.my/cs))>=0))){edges=edges.filter(x=>x!==t);const m=midOf(t);refundTubes(1,m[0],m[1]);layoutChanged();setStatus('Tube cut'+(mode==='tycoon'?`, $${TUBE_REFUND} back`:''));return}
+      if(d.mode==='move'){
+        if(editing&&selPart!==d.p.t){selPart=d.p.t;peTool='shape';renderEditor();setStatus(`Editing ${TYPES[d.p.t].name}. Tap it again to rotate.`);return}
+        tryRotate(d.p)}
+      return}
+    if(d.slot){if(editing){selPart=d.slot.t;peTool='shape';renderEditor()}setStatus(mode==='tycoon'?slotInfo(d.slot.t):describe(d.slot.t))}return}
+  if(d.mode==='new'){const g=ghostInfo(d);
+    if(!g||g.free)return;
+    if(g.err){setStatus(g.err,'bad');return}
+    if(mode==='tycoon'&&tyc.money<PRICE[d.t]){setStatus(`${TYPES[d.t].name} costs $${PRICE[d.t]}`,'bad');return}
+    const p=newPiece(d.t,d.cells,g.x,g.y);if(isPuzzle())inv[d.t]--;else{tyc.money-=PRICE[d.t];floats.push({x:g.x+.5,y:g.y,text:'-$'+PRICE[d.t],t:1.2,col:C.bad})}
+    layoutChanged();setStatus((mode==='tycoon'?`Bought for $${PRICE[d.t]}. `:'')+placedMsg(p));if(editing)renderPartList();return}
+  if(d.mode==='move'){
+    if(d.sy>=trayTop){if(mode==='tycoon'&&TYPES[d.p.t].kind==='user'){setStatus('Orders stay on the map','bad');return}
+      removePiece(d.p);layoutChanged();setStatus(TYPES[d.p.t].name+(mode==='tycoon'?` sold for $${Math.floor(PRICE[d.p.t]/2)}`:' returned to the bin'));if(editing)renderPartList();return}
+    const g=ghostInfo(d);
+    if(g.err){setStatus(g.err,'bad');return}
+    d.p.x=g.x;d.p.y=g.y;d.p.cells=d.cells;rebuildOcc();const c=cutCrossing(d.p);layoutChanged();
+    setStatus(c?`${c} tube${c>1?'s':''} would cross and ${c>1?'were':'was'} cut`:placedMsg(d.p),c?'bad':'');return}
+  if(d.mode==='wire'){
+    if(!d.target){setStatus('Drop the tube on an input port or a relay pole');return}
+    if(d.target.err){setStatus(d.target.err,'bad');return}
+    const ed={fp:d.src.id,fi:d.si,tp:d.target.p.id,ti:d.target.i,mat:d.mat,items:[]};setGeom(ed);edges.push(ed);
+    if(TYPES[d.target.p.t].kind==='storage'&&!d.target.p.st.mat[d.target.i])d.target.p.st.mat[d.target.i]=d.mat;
+    if(mode==='tycoon'){tyc.money-=TUBE_COST;floats.push({x:d.target.p.x+.5,y:d.target.p.y,text:'-$'+TUBE_COST,t:1,col:C.bad})}
+    layoutChanged();
+    const mt=isPuzzle()?curL().maxTubes:-1;setStatus(`${MATS[d.mat].name} tube laid`+(mt>=0?` (${mt-edges.length} left)`:'')+(mode==='tycoon'?` for $${TUBE_COST}`:''),'ok');}
+});
+cv.addEventListener('pointercancel',e=>{endPointer(e);if(drag&&drag.id===e.pointerId)drag=null});
+cv.addEventListener('pointerleave',()=>{if(!drag){hover=null;lastHoverSlot=null}});
+
+/* ---------- controls & loop ---------- */
+[1,2,4].forEach(n=>$('sp'+n).onclick=()=>{speed=n;[1,2,4].forEach(m=>$('sp'+m).setAttribute('aria-pressed',m===n?'true':'false'))});
+function renderSnd(){$('sndBtn').textContent=soundOn?'Sound on':'Sound off';$('sndBtn').setAttribute('aria-pressed',String(soundOn))}
+$('sndBtn').onclick=()=>{soundOn=!soundOn;ls.set('bitfoundry.sound',soundOn);renderSnd();if(soundOn)ensureAudio();else if(AC)AC.suspend().catch(()=>{})};
+renderSnd();
+addEventListener('pointerdown',ensureAudio,{capture:true});
+addEventListener('keydown',ensureAudio,{capture:true});
+$('reset').onclick=()=>{clearBoard();rebuildDefs();layoutChanged();barKey='';renderPanel();setStatus('Board cleared')};
+let last=performance.now(),lastSave=0;
+function frame(t){const raw=Math.min(.05,(t-last)/1000);let dt=raw*speed;last=t;
+  const sim=!editing||edTool==='place';
+  if(sim)while(dt>0){const h=Math.min(dt,.02);step(h);dt-=h}
+  for(const f of floats)f.t-=raw;floats=floats.filter(f=>f.t>0);
+  if(mode==='puzzle')computeWorking();
+  draw();
+  if(mode==='puzzle')updateBar();
+  else if(tycDirty&&t-lastSave>3000){saveTycoon();tycDirty=false;lastSave=t}
+  requestAnimationFrame(frame)}
+unlocked=Math.min(unlocked,LEVELS.length);
+if(ls.get('bitfoundry.mode','puzzle')==='tycoon')enterTycoon();else loadLevel(0);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
