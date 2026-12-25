@@ -1,5 +1,7 @@
 # Chipgrove
 
+**Play:** https://bencepapa.github.io/chipgrove/
+
 A retro-computer factory puzzle game. Mine bits, notes, pixels and colours from pixel-art fields, fit tetromino-shaped factories together, and feed old machines: bytes for the 6510 CPU, SID tunes for the jukebox, sprites and chars for the VIC-II.
 
 Everything is wired either by making ports touch or by laying a few precious tubes, and every factory plays its part in a generated chiptune.
