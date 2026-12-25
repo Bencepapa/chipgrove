@@ -58,6 +58,10 @@ Target: `docs/concept-art.png`. So far: grass ground with field patches that hav
 
 - Puzzle HUD above the board: one chip per material the level's parts make (count since the board changed, rate per minute over the last 15 s, flashes on each new item); on the right one chip per machine with a fill bar and ✓ when fed, the tube count and the stars the current tube count would earn (dim until solved).
 
+- Colours: a dark moss-and-forest palette replaced the C64 purple/blue frame; the money panel has a gold edge and gold figures.
+- Side panel is shorter: one line of tube limit and stars (designer and yours), one line per part.
+- Big map: a dense forest beyond the map edge, scattered bushes, rocks, flowers and mushrooms on free grass (decoration only, hidden under parts), and a 128 px minimap in the top-right corner showing fields, parts, tubes and the view; tap it to jump there.
+
 ## Sound
 
 - **Clock:** every production event lands on a 16th-note grid at 120 BPM.
@@ -89,6 +93,6 @@ Target: `docs/concept-art.png`. So far: grass ground with field patches that hav
 4. **Field depletion.** Fields slowly run dry, pushing expansion, which pairs with fog of war and unlockable map chunks.
 5. **Two-sided boards.** Vias as holes where goods drop through to the reverse side, which has its own layout and its own parts.
 
-## Known balance issues
+## Balance
 
-The Recipes sheet shows negative margins for CHAR GEN, SPRITE GEN and PETSCII ART at current item values. Raising char, sprite and PETSCII values, or lowering the byte value, is the obvious fix.
+Since 2026-12-25 every factory earns more than its inputs are worth on the big map: char 4, sprite 12, PETSCII art 22, animated sprite 70, multicolor sprite 20 (were 1, 7, 3, 40, 14), and the sprite digger costs $220 (was $150) because sprites are worth more. The byte latch has the thinnest margin (+$0.40 per byte) and is the next thing to watch.
