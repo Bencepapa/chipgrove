@@ -49,6 +49,20 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 @media (max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
 #stage{min-width:0;position:relative;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 #viewport{max-width:100%;align-self:stretch;position:relative}
+#hud{align-self:stretch;display:flex;flex-wrap:wrap;align-items:center;gap:5px;background:#140E3C;border:2px solid #2E2670;padding:4px 6px;min-height:38px;font-size:12px}
+#hud:empty,.screen.tycoon #hud{display:none}
+#hud .chip{display:inline-flex;align-items:center;gap:4px;background:#1E1758;padding:2px 6px 2px 3px;font-size:11px;white-space:nowrap;border-radius:3px;font-variant-numeric:tabular-nums;color:var(--ink)}
+#hud .chip img{width:20px;height:20px;image-rendering:pixelated}
+#hud .chip b{font-weight:700;min-width:1.6em;text-align:right}
+#hud .chip small{opacity:.55;font-size:10px}
+#hud .chip.pop{animation:hudpop .35s ease-out}
+@keyframes hudpop{0%{background:#4A3FA6}100%{background:#1E1758}}
+#hud .grp{display:inline-flex;align-items:center;gap:5px;margin-left:auto;flex-wrap:nowrap}
+#hud .user{gap:6px}#hud .user .pb{width:34px;height:5px;background:#0A0626;position:relative}
+#hud .user .pb i{position:absolute;inset:0 auto 0 0;background:#FFC94A}
+#hud .user.ok{outline:1px solid var(--ok)}#hud .user.ok .pb i{background:var(--ok)}
+#hud .hstars{color:#FFD84A;letter-spacing:1px;font-size:15px}#hud .hstars.dim{opacity:.35}
+@media (prefers-reduced-motion:reduce){#hud .chip.pop{animation:none}}
 #viewport.crt::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:repeating-linear-gradient(to bottom,rgba(0,0,0,.22) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 60%,rgba(0,0,20,.45) 100%);
   mix-blend-mode:multiply;animation:crtflick 4s steps(40) infinite}
@@ -140,6 +154,7 @@ textarea{resize:vertical;min-height:3.2em}
   </header>
   <div class="main">
     <div id="stage">
+      <div id="hud" aria-label="Production"></div>
       <div id="viewport"><canvas id="cv" aria-label="Factory board"></canvas></div>
       <div id="solvedBar" hidden>
         <div id="scoreTxt"></div>
@@ -611,7 +626,7 @@ function soundFor(p,T,it,make){if(p.deg==null)assignDeg(p);if(AC)activity.set(p.
 const K=(x,y)=>x+','+y;
 const bbox=cells=>{let w=0,h=0;for(const c of cells){w=Math.max(w,c[0]+1);h=Math.max(h,c[1]+1)}return{w,h}};
 function rot(cells){const r=cells.map(([x,y])=>[-y,x]);const mx=Math.min(...r.map(c=>c[0])),my=Math.min(...r.map(c=>c[1]));return r.map(([x,y])=>[x-mx,y-my])}
-function mk(mat){let g='';const pc=()=>(Math.random()*C64PAL.length)|0;
+function mk(mat){madeLog.push({mat,t:clock});made[mat]=(made[mat]||0)+1;let g='';const pc=()=>(Math.random()*C64PAL.length)|0;
   if(mat==='color')g=String(pc());else if(mat==='mchar')g=[(Math.random()*9)|0,pc(),pc(),pc()].join(',');else if(mat==='msprite')g=[(Math.random()*5)|0,pc(),pc(),pc()].join(',');else if(mat==='bit')g=Math.random()<.5?'0':'1';else if(mat==='byte')g=((Math.random()*256)|0).toString(16).toUpperCase().padStart(2,'0');else if(mat==='char')g=String((Math.random()*9)|0);else if(mat==='sprite')g=String((Math.random()*5)|0);else if(mat==='sid')g=String((Math.random()*6)|0);else if(mat==='anim'){const a=(Math.random()*5)|0;g=[a,(a+1)%5,(a+2)%5,(a+1)%5].join(',')}else if(mat==='petscii')g=[0,1,2,3].map(()=>(Math.random()*9)|0).join(',');return{mat,g,s:0}}
 function portAt(p,cx,cy){const ci=p.cells.findIndex(c=>p.x+c[0]===cx&&p.y+c[1]===cy);return TYPES[p.t].ports.findIndex(pt=>pt.c===ci)}
 function portCell(p,i){const c=p.cells[TYPES[p.t].ports[i].c];return[p.x+c[0],p.y+c[1]]}
@@ -647,7 +662,7 @@ function refreshStores(){for(const p of pieces){const T=TYPES[p.t];if(!T||T.kind
 const slotMat=(p,i)=>p.st.mat?p.st.mat[i]:null;
 
 /* ---------- layouts: save, load, compare ---------- */
-function clearBoard(){pieces=[];byId.clear();edges=[];links=[];occ.clear()}
+function clearBoard(){resetMade();pieces=[];byId.clear();edges=[];links=[];occ.clear()}
 function serLayout(){const idx=new Map(pieces.map((p,i)=>[p.id,i]));
   return{p:pieces.map(p=>[p.t,p.x,p.y,p.cells,mode==='tycoon'&&TYPES[p.t].kind==='user'?p.st.fill:0,TYPES[p.t].kind==='storage'?{m:p.st.mat,c:mode==='tycoon'?p.st.cnt:0}:0]),e:edges.map(e=>[idx.get(e.fp),e.fi,idx.get(e.tp),e.ti,e.mat])}}
 const pieceSig=p=>p.t+'@'+p.x+','+p.y+':'+p.cells.map(c=>c.join('.')).join('|');
@@ -924,6 +939,30 @@ function puzzleSolved(){const L=curL(),total=totalUsers(L);if(!total)return fals
   return us.length===total&&us.every(p=>TYPES[p.t].ins.every(i=>p.st.fill[i]>=1))}
 /* a part is working when every input is fed by working parts (miners always are) and its output reaches a fed user */
 let workSet=new Set();
+/* top HUD (puzzle mode): what the level makes, how fast, which machines are fed, tube count and the stars it would earn */
+let made={},madeLog=[],hudT=0,hudPrev={},hudHtml='';const iconUrl={};
+function resetMade(){made={};madeLog=[];hudPrev={}}
+function matIcon(m){if(iconUrl[m])return iconUrl[m];const c=document.createElement('canvas');c.width=c.height=40;const old=ctx;
+  try{ctx=c.getContext('2d');glyph(m,mk(m).g,20,20,17)}catch(e){}finally{ctx=old}
+  made[m]=Math.max(0,(made[m]||1)-1);madeLog.pop();return iconUrl[m]=c.toDataURL()}
+function renderHud(dt){
+  const el=$('hud');if(mode!=='puzzle'){if(hudHtml){el.innerHTML='';hudHtml=''}return}
+  hudT-=dt;if(hudT>0)return;hudT=.25;
+  const L=curL(),mats=[],users=[];
+  for(const d of L.parts){const T=TYPES[d.id];if(!T)continue;
+    if(T.kind==='user')users.push(T);else if(T.outMat&&!mats.includes(T.outMat))mats.push(T.outMat)}
+  madeLog=madeLog.filter(e=>clock-e.t<15);
+  let h='',pops=[];
+  for(const m of mats){const n=made[m]||0,rate=Math.round(madeLog.filter(e=>e.mat===m).length*4);
+    if(n>(hudPrev[m]||0))pops.push(m);hudPrev[m]=n;
+    h+=`<span class="chip" data-m="${m}" title="${MATS[m].name}: made since the board changed, and per minute"><img src="${matIcon(m)}" alt="${MATS[m].name}"><b>${n}</b><small>${rate}/m</small></span>`}
+  h+='<span class="grp">';
+  for(const T of users){const ps=pieces.filter(p=>p.t===T.id);
+    const fill=ps.length?Math.min(...ps.map(p=>Math.min(...T.ins.map(i=>Math.min(1,p.st.fill[i]||0))))):0,ok=ps.length&&fill>=1;
+    h+=`<span class="chip user${ok?' ok':''}" title="${T.name}${ok?' is running':' needs feeding'}">${T.short||T.name}<span class="pb"><i style="width:${Math.round(fill*100)}%"></i></span>${ok?'✓':''}</span>`}
+  const mt=L.maxTubes,solved=puzzleSolved();
+  h+=`<span class="chip" title="Tubes used">TUBES <b>${edges.length}${mt>=0?'/'+mt:''}</b></span><span class="hstars${solved?'':' dim'}" title="${solved?'Stars for this solution':'Stars if solved with this many tubes'}">${starStr(starsFor(edges.length))}</span></span>`;
+  if(h!==hudHtml){el.innerHTML=h;hudHtml=h;for(const m of pops){const c=el.querySelector(`[data-m="${m}"]`);if(c)c.classList.add('pop')}}}
 function computeWorking(){
   const conns=[...edges.map(e=>({fp:e.fp,tp:e.tp,ti:e.ti})),...links.map(l=>({fp:l.fp,tp:l.tp,ti:l.ti}))];
   const fed=new Set();let changed=true;
@@ -1773,7 +1812,7 @@ function frame(t){const raw=Math.min(.05,(t-last)/1000);let dt=raw*speed;last=t;
   for(const f of floats)f.t-=raw;floats=floats.filter(f=>f.t>0);
   stepParticles(raw);for(const p of pieces)if(p.bump>0)p.bump=Math.max(0,p.bump-raw*3);
   if(mode==='puzzle')computeWorking();
-  grooveTick();
+  grooveTick();renderHud(raw);
   draw();
   if(mode==='puzzle')updateBar();
   else if(tycDirty&&t-lastSave>3000){saveTycoon();tycDirty=false;lastSave=t}

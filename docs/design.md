@@ -56,6 +56,8 @@ Target: `docs/concept-art.png`. So far: grass ground with field patches that hav
 - Miner drills sit in the top-right corner of a free cell so the part label stays readable; status LEDs are round with a glow; byte tubes are bright glass with a blue flow line.
 - Optional CRT look (scanlines, vignette, slight flicker) behind the CRT button, saved per browser.
 
+- Puzzle HUD above the board: one chip per material the level's parts make (count since the board changed, rate per minute over the last 15 s, flashes on each new item); on the right one chip per machine with a fill bar and ✓ when fed, the tube count and the stars the current tube count would earn (dim until solved).
+
 ## Sound
 
 - **Clock:** every production event lands on a 16th-note grid at 120 BPM.
