@@ -62,6 +62,11 @@ Target: `docs/concept-art.png`. So far: grass ground with field patches that hav
 - Side panel is shorter: one line of tube limit and stars (designer and yours), one line per part.
 - Big map: a dense forest beyond the map edge, scattered bushes, rocks, flowers and mushrooms on free grass (decoration only, hidden under parts), and a 128 px minimap in the top-right corner showing fields, parts, tubes and the view; tap it to jump there.
 
+- Living fields: binary digits trickle down the Binary Forest, notes float up from the Music Grove, the Palette Lake sparkles and ripples, the Pixel Quarry glints.
+- Every miner has a small robot that shuttles between the machine and the nearest field cell it works, carrying a cube of the output colour on the way back; it stops when the miner is full.
+- Machines (users) have a little screen that comes alive while fed: a C64 READY screen for CPU and char machines, a bouncing sprite for sprite machines (raster bars for the demo scene), PETSCII blocks for the BBS and art disk, level meters for sound machines.
+- Day and night on the big map: one day is 240 s of game time (day, orange dusk, night, dawn). At night the map darkens and tubes, items, factory and machine windows and LEDs glow, and fireflies drift over the grass. The money panel shows a sun or moon.
+
 ## Sound
 
 - **Clock:** every production event lands on a 16th-note grid at 120 BPM.

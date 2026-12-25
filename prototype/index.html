@@ -1425,6 +1425,7 @@ function drawBoard(){
     x0=Math.max(0,fx0);y0=Math.max(0,fy0);x1=Math.min(N-1,fx1);y1=Math.min(N-1,fy1)}
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const m=deps.get(K(x,y));
     ctx.drawImage(m?biomeTile(m,hashCell(x,y)%4):groundTile(hashCell(x,y)%8),Math.floor(x*cs),Math.floor(y*cs),T,T)}
+  drawFieldLife(x0,y0,x1,y1);
   if(mode==='tycoon')for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const h=hashCell(x*7+3,y*13+5);if(h%11||deps.has(K(x,y))||occ.has(K(x,y)))continue;
     ctx.drawImage(decorTile([0,0,1,2,2,1,0,2,3][(h>>4)%9]),Math.floor(x*cs),Math.floor(y*cs),T,T)}
   // faint cell grid on the grass
@@ -1590,10 +1591,13 @@ function drawDrawer(){
 }
 function drawHud(){
   const t=tierOf(tyc.earned),line2=`earned $${Math.floor(tyc.earned)} · ${tyc.served} filled`+(t+1<TIER_AT.length?` · ${TIER_NAME[t+1]} at $${TIER_AT[t+1]}`:'');
-  ctx.font=`11px ${FONT}`;const w=Math.max(130,ctx.measureText(line2).width+24);
+  ctx.font=`11px ${FONT}`;const w=Math.max(150,ctx.measureText(line2).width+24);
   ctx.fillStyle='rgba(16,26,19,.9)';ctx.fillRect(8,8,w,52);ctx.fillStyle='#FFC94A';ctx.fillRect(8,8,3,52);ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=1;ctx.strokeRect(8.5,8.5,w-1,51);
   ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=`22px ${DFONT}`;ctx.fillStyle='#FFD84A';ctx.fillText('$'+Math.floor(tyc.money),18,27);
   ctx.font=`11px ${FONT}`;ctx.fillStyle=C.dim;ctx.fillText(line2,18,48);
+  {const n=nightness(),cx=8+w-18,cy=24;ctx.fillStyle=n>.5?'#E8ECFF':'#FFD84A';ctx.beginPath();ctx.arc(cx,cy,7,0,7);ctx.fill();
+   if(n>.5){ctx.fillStyle='rgba(16,26,19,1)';ctx.beginPath();ctx.arc(cx+3.5,cy-2.5,6,0,7);ctx.fill()}
+   else{ctx.strokeStyle='#FFD84A';ctx.lineWidth=1.5;ctx.beginPath();for(let k=0;k<8;k++){const a=k*.785+clock*.3;ctx.moveTo(cx+Math.cos(a)*9,cy+Math.sin(a)*9);ctx.lineTo(cx+Math.cos(a)*11.5,cy+Math.sin(a)*11.5)}ctx.stroke()}}
 }
 function ghostInfo(d){
   if(!d||!d.moved||(d.mode!=='new'&&d.mode!=='move'))return null;
@@ -1614,10 +1618,86 @@ function drawRoof(p,T){const s=cs;if(s<18||!p.st)return;const st=p.st;
   if(T.kind==='factory'){const c=freeCell(p,T);if(c){const x=(p.x+c[0]+.8)*s,y=(p.y+c[1]+.12)*s,w=s*.13,h=s*.2;
     ctx.fillStyle='#2A2238';ctx.fillRect(x-w/2,y,w,h);ctx.fillStyle='#4A3F5E';ctx.fillRect(x-w/2-1,y,w+2,Math.max(2,h*.22));
     if(st.proc>0&&Math.random()<.08)particles.push({x:x/s,y:y/s,vx:(Math.random()-.5)*.15,vy:-.5-Math.random()*.3,t:1.4,max:1.4,smoke:1,r:.07})}}
+  if(T.kind==='user')userScreen(p,T);
   if(T.kind!=='user'){const c=p.cells[0],lx=(p.x+c[0]+.13)*s,ly=(p.y+c[1]+.13)*s,on=isPuzzle()?workSet.has(p.id):true;
     const lr=Math.max(2.5,s*.06);ctx.fillStyle='#101812';ctx.beginPath();ctx.arc(lx,ly,lr+1.5,0,7);ctx.fill();
     const lc=on?(Math.sin(clock*8+p.id)>-.6?'#7CFF6A':'#2E7A28'):'#FF5A4A';ctx.fillStyle=lc;ctx.beginPath();ctx.arc(lx,ly,lr,0,7);ctx.fill();
     if(lc!=='#2E7A28'){ctx.globalAlpha=.35;ctx.beginPath();ctx.arc(lx,ly,lr*2.2,0,7);ctx.fill();ctx.globalAlpha=1}}}
+/* ---- living board: field animation, miner robots, machine screens, day and night ---- */
+const frac=v=>v-Math.floor(v);
+function drawFieldLife(x0,y0,x1,y1){const s=cs;if(s<14)return;const u=s/32;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const m=deps.get(K(x,y));if(!m)continue;const h=hashCell(x,y),X=x*s,Y=y*s;
+    if(m==='bit'){for(let k=0;k<2;k++){const ph=frac(clock*.45+((h>>(k*5))&31)/31),cx=X+(5+((h>>(k*7))%22))*u,cy=Y+ph*26*u,a=Math.sin(ph*Math.PI);
+        ctx.globalAlpha=a*.9;ctx.fillStyle=k?'#D2FFAA':'#8CF25A';const d=D3[((h>>k)+Math.floor(clock*.45+k))%2?'1':'0'];
+        d.forEach((r,j)=>{for(let i=0;i<3;i++)if(r[i]==='#')ctx.fillRect(cx+i*u,cy+j*u,u,u)})}}
+    else if(m==='note'){const ph=frac(clock*.35+(h&63)/63),cx=X+(8+(h>>6)%16)*u+Math.sin(ph*9)*2*u,cy=Y+(20-ph*18)*u;
+      ctx.globalAlpha=Math.sin(ph*Math.PI)*.95;ctx.fillStyle='#FFE3F2';NOTE3.forEach((r,j)=>{for(let i=0;i<3;i++)if(r[i]==='#')ctx.fillRect(cx+i*u,cy+j*u,u,u)})}
+    else if(m==='color'){for(let k=0;k<3;k++){const ph=frac(clock*.7+((h>>(k*4))&15)/15);if(ph>.35)continue;
+        ctx.globalAlpha=Math.sin(ph/.35*Math.PI);ctx.fillStyle='#FFFFFF';const cx=X+(3+((h>>(k*6))%26))*u,cy=Y+(3+((h>>(k*6+3))%26))*u;
+        ctx.fillRect(cx-u,cy,3*u,u);ctx.fillRect(cx,cy-u,u,3*u)}
+      ctx.globalAlpha=.10+.08*Math.sin(clock*1.3+x*.7+y*.4);ctx.fillStyle='#7FD8FF';ctx.fillRect(X,Y+(14+6*Math.sin(clock*.8+x))*u,s,u)}
+    else{const ph=frac(clock*.5+(h&31)/31);if(ph<.25){ctx.globalAlpha=Math.sin(ph/.25*Math.PI);ctx.fillStyle='#FFE9A0';const cx=X+(4+(h>>5)%24)*u,cy=Y+(4+(h>>9)%24)*u;
+        ctx.fillRect(cx-u,cy,3*u,u);ctx.fillRect(cx,cy-u,u,3*u)}}}
+  ctx.globalAlpha=1}
+/* each miner has a little robot that shuttles between the machine and the nearest field cell it works */
+function botTarget(p,T){const key=p.x+','+p.y+','+deps.size;if(p.botKey===key)return p.bot;p.botKey=key;p.bot=null;
+  const home=freeCell(p,T)||p.cells[0],hx=p.x+home[0],hy=p.y+home[1];let best=1e9;
+  for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++){const x=hx+a,y=hy+b;if(deps.get(K(x,y))!==T.mine||occ.has(K(x,y)))continue;const d=a*a+b*b;if(d<best){best=d;p.bot={hx:hx+.5,hy:hy+.85,tx:x+.5,ty:y+.55}}}
+  return p.bot}
+function drawBots(){const s=cs;if(s<16)return;
+  for(const p of pieces){const T=TYPES[p.t];if(!T||T.kind!=='miner')continue;const b=botTarget(p,T);if(!b)continue;
+    const idle=p.st&&p.st.full,sp=.55,ph=idle?0:frac(clock*sp+p.id*.37),k=.5-.5*Math.cos(ph*2*Math.PI),back=ph>.5;
+    const x=(b.hx+(b.tx-b.hx)*k)*s,y=(b.hy+(b.ty-b.hy)*k)*s,r=s*.17,bob=idle?0:Math.abs(Math.sin(clock*12+p.id))*r*.25,dir=(b.tx>b.hx)!==back?1:-1;
+    ctx.fillStyle='rgba(4,10,4,.4)';ctx.beginPath();ctx.ellipse(x,y+r*1.05,r*1.1,r*.35,0,0,7);ctx.fill();
+    ctx.fillStyle='#101812';ctx.fillRect(x-r*.95,y+r*.45,r*.55,r*.5);ctx.fillRect(x+r*.4,y+r*.45,r*.55,r*.5);
+    const by=y-bob;ctx.fillStyle='#D8DCCF';ctx.fillRect(x-r*.85,by-r*.7,r*1.7,r*1.35);ctx.fillStyle='#9CA392';ctx.fillRect(x-r*.85,by+r*.4,r*1.7,r*.25);
+    ctx.fillStyle='#101812';ctx.fillRect(x-r*.6,by-r*.45,r*1.2,r*.5);ctx.fillStyle='#7FD8FF';ctx.fillRect(x+(dir>0?0:-r*.45),by-r*.35,r*.45,r*.3);
+    ctx.fillStyle='#101812';ctx.fillRect(x-1,by-r*1.15,2,r*.45);ctx.fillStyle=Math.sin(clock*6+p.id)>0?'#FF5A4A':'#7A2020';ctx.fillRect(x-r*.15,by-r*1.3,r*.3,r*.3);
+    if(back&&!idle){const c=MATS[T.outMat].color;ctx.fillStyle=c;ctx.fillRect(x-r*.45,by-r*1.0-r*.7,r*.9,r*.7);ctx.fillStyle='rgba(255,255,255,.5)';ctx.fillRect(x-r*.45,by-r*1.7,r*.9,r*.18)}}}
+/* user machines get a little screen that comes alive while they are being fed */
+function userScreen(p,T){const s=cs;if(s<22)return;const pc=new Set(T.ports.map(q=>q.c));
+  const order=[[1,0],[0,0],[1,1],[0,1]],cell=order.find(c=>{const i=T.cells.findIndex(q=>q[0]===c[0]&&q[1]===c[1]);return i>=0&&!pc.has(i)});if(!cell)return;
+  const [a,b]=cell,X=(p.x+a+.12)*s,Y=(p.y+b+(b?.4:.12))*s,w=s*.76,h=s*.48;
+  const mat=T.ports[T.ins[0]]?T.ports[T.ins[0]].mat:'byte',fills=T.ins.map(i=>(p.st.fill&&p.st.fill[i])||0);
+  const on=isPuzzle()?workSet.has(p.id):fills.some(f=>f>0);
+  ctx.fillStyle='#101812';ctx.fillRect(X-2,Y-2,w+4,h+4);
+  if(!on){ctx.fillStyle='#1A2620';ctx.fillRect(X,Y,w,h);if(Math.sin(clock*3+p.id)>0){ctx.fillStyle='#3A5A3E';ctx.fillRect(X+w*.1,Y+h*.6,w*.12,h*.18)}return}
+  ctx.save();ctx.beginPath();ctx.rect(X,Y,w,h);ctx.clip();const t=clock;
+  if(mat==='byte'||mat==='char'){ctx.fillStyle='#7869C4';ctx.fillRect(X,Y,w,h);ctx.fillStyle='#40318D';ctx.fillRect(X+w*.08,Y+h*.12,w*.84,h*.76);
+    ctx.fillStyle='#A59BE8';const lh=h*.16;for(let i=0;i<3;i++){const len=frac(Math.sin((Math.floor(t*2)+i)*12.9)*43758)*.6+.15;ctx.fillRect(X+w*.14,Y+h*.2+i*lh*1.3,w*len,lh*.7)}
+    if(Math.sin(t*7)>0)ctx.fillRect(X+w*.14,Y+h*.2+3*lh*1.3,w*.08,lh*.8)}
+  else if(mat==='sprite'||mat==='msprite'||mat==='anim'){ctx.fillStyle=mat==='anim'?'#000000':'#40318D';ctx.fillRect(X,Y,w,h);
+    if(mat==='anim')for(let i=0;i<6;i++){const yy=Y+h*frac(t*.6+i/6);const col=C64PAL[(i+Math.floor(t*3))%C64PAL.length];ctx.fillStyle=col;ctx.fillRect(X,yy,w,h*.08)}
+    const sx=X+w*(.5+.38*Math.sin(t*1.7))-w*.12,sy=Y+h*(.5+.3*Math.sin(t*2.3))-h*.18,u=w*.03;
+    ctx.fillStyle=mat==='msprite'?C64PAL[Math.floor(t*4)%C64PAL.length]:'#FFC94A';
+    ['..#..#..','.######.','##.##.##','########','#.#..#.#'].forEach((r,j)=>{for(let i=0;i<8;i++)if(r[i]==='#')ctx.fillRect(sx+i*u,sy+j*u,u,u)})}
+  else if(mat==='petscii'||mat==='mchar'){const n=6,cw=w/n;for(let j=0;j<4;j++)for(let i=0;i<n;i++){const v=hashCell(i+Math.floor(t*3),j+p.id);ctx.fillStyle=C64PAL[v%C64PAL.length];ctx.fillRect(X+i*cw,Y+j*h/4,cw-1,(v>>4)%2?h/4-1:h/8)}}
+  else{ctx.fillStyle='#0A120C';ctx.fillRect(X,Y,w,h);const n=6,bw=w/n;
+    for(let i=0;i<n;i++){const v=.25+.75*Math.abs(Math.sin(t*(3+i*.7)+i*1.3+p.id));ctx.fillStyle=v>.8?'#FF5A4A':v>.55?'#FFC94A':'#7CFF6A';ctx.fillRect(X+i*bw+1,Y+h*(1-v),bw-2,h*v)}}
+  ctx.restore();ctx.fillStyle='rgba(255,255,255,.10)';ctx.fillRect(X,Y,w,h*.3)}
+/* day and night on the big map: one day lasts DAY_LEN seconds of game time */
+const DAY_LEN=240;
+function nightness(){if(mode!=='tycoon')return 0;const ph=frac(clock/DAY_LEN);
+  // 0-.55 day, .55-.65 dusk, .65-.9 night, .9-1 dawn
+  if(ph<.55)return 0;if(ph<.65)return (ph-.55)/.1;if(ph<.9)return 1;return 1-(ph-.9)/.1}
+function duskTint(){if(mode!=='tycoon')return 0;const ph=frac(clock/DAY_LEN);return Math.max(0,1-Math.abs(ph-.6)/.06)*.9+Math.max(0,1-Math.abs(ph-.95)/.05)*.6}
+function drawNight(){const d=nightness(),dk=duskTint();if(d<=0&&dk<=0)return;const s=cs;
+  const vx=camX,vy=camY,vw=W,vh=trayTop;
+  if(dk>0){ctx.fillStyle=`rgba(255,120,50,${.16*dk})`;ctx.fillRect(vx,vy,vw,vh)}
+  if(d<=0)return;
+  ctx.fillStyle=`rgba(6,10,34,${.58*d})`;ctx.fillRect(vx,vy,vw,vh);
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  for(const e of edges){ctx.globalAlpha=.22*d;ctx.strokeStyle=MATS[e.mat]?MATS[e.mat].color:'#FFFFFF';ctx.lineWidth=s*.55;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();e.pts.forEach((q,i)=>i?ctx.lineTo(q[0]*s,q[1]*s):ctx.moveTo(q[0]*s,q[1]*s));ctx.stroke();
+    ctx.globalAlpha=d;for(const it of e.items){const [x,y]=ptAt(e,it.s);itemGlow(it.mat,x*s,y*s,s*.55)}}
+  ctx.globalAlpha=d;
+  for(const p of pieces){const T=TYPES[p.t];if(!T)continue;const cells=new Set(p.cells.map(c=>c[0]+','+c[1]));
+    if(T.kind==='factory'||T.kind==='user')for(const [a,b] of p.cells)if(!cells.has(a+','+(b+1)))itemGlow(T.kind==='user'?'char':'long',(p.x+a+.5)*s,(p.y+b+1)*s,s*.6);
+    if(T.kind!=='user'){const c=p.cells[0];itemGlow(isPuzzle()?'bit':'bit',(p.x+c[0]+.13)*s,(p.y+c[1]+.13)*s,s*.25)}}
+  for(let i=0;i<40;i++){const h=hashCell(i*31+7,i*17+3),fx=(h%1000)/1000*N,fy=((h>>10)%1000)/1000*N,ax=fx+Math.sin(clock*.3+i)*1.2,ay=fy+Math.cos(clock*.23+i*1.7)*1.2;
+    const bl=Math.max(0,Math.sin(clock*2+i*2.1));if(bl<.2)continue;ctx.globalAlpha=d*bl;ctx.fillStyle='#E8FF8A';ctx.beginPath();ctx.arc(ax*s,ay*s,Math.max(1.5,s*.04),0,7);ctx.fill();
+    ctx.globalAlpha=d*bl*.25;ctx.beginPath();ctx.arc(ax*s,ay*s,s*.18,0,7);ctx.fill()}
+  ctx.restore();ctx.globalAlpha=1}
 let particles=[];
 function burst(x,y,col,n,spd){for(let i=0;i<n;i++){const a=Math.random()*7,v=spd*(.4+Math.random());particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-spd*.6,t:.6+Math.random()*.4,max:1,col,r:.035+Math.random()*.03})}}
 function stepParticles(dt){for(const q of particles){q.t-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;if(q.smoke){q.r+=dt*.06;q.vx*=.98}else q.vy+=dt*3.2}
@@ -1657,6 +1737,7 @@ function draw(){
     if(p.bump>0){ctx.fillStyle=`rgba(255,255,255,${.28*p.bump})`;for(const [a,b] of p.cells)ctx.fillRect((p.x+a)*cs,(p.y+b)*cs,cs,cs)}
     drawRoof(p,TYPES[p.t]);
     if((openMap.get(p.id)||[]).length&&!(ty&&TYPES[p.t].kind==='user')){ctx.fillStyle='rgba(6,14,8,.42)';for(const [a,b] of p.cells)ctx.fillRect((p.x+a)*cs,(p.y+b)*cs,cs,cs)}}
+  drawBots();
   for(const l of links){if(lifted&&(l.fp===lifted.id||l.tp===lifted.id))continue;drawLink(l)}
   for(const e of edges){if(lifted&&(e.fp===lifted.id||e.tp===lifted.id))continue;drawTube(e.pts,e.mat,1,false,hover&&hover.tube===e)}
   for(const e of edges){if(lifted&&(e.fp===lifted.id||e.tp===lifted.id))continue;for(const it of e.items){const [x,y]=ptAt(e,it.s);itemGlow(it.mat,x*cs,y*cs,cs*.4);glyph(it.mat,it.g,x*cs,y*cs,cs*.19)}}
@@ -1675,6 +1756,7 @@ function draw(){
     drawTube(cubic(A,B),drag.mat,.95,true,bad);
     if(drag.target){ctx.strokeStyle=bad?C.bad:C.ok;ctx.lineWidth=2;ctx.beginPath();ctx.arc(B[0]*cs,B[1]*cs,cs*.42,0,7);ctx.stroke()}}
   drawParticles();
+  if(ty)drawNight();
   for(const f of floats){ctx.globalAlpha=Math.min(1,f.t);txt(f.text,f.x*cs,(f.y-(1.8-f.t)*.6)*cs,Math.max(11,cs*.3),f.col,DFONT);ctx.globalAlpha=1}
   const g=ghostInfo(drag);
   if(g&&!g.free){const T=TYPES[drag.t];drawBody(T,drag.cells,g.px,g.py,cs,.85);drawPorts(T,drag.cells,g.px,g.py,cs,null,.85);
