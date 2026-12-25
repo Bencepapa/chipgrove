@@ -11,6 +11,7 @@ Everything is wired either by making ports touch or by laying a few precious tub
 | `prototype/index.html` | The playable prototype, a single self-contained HTML file. Open it in a browser. |
 | `data/chipgrove-data.xlsx` | Balancing workbook: materials, parts, recipes with per-item margins, order types and economy constants, copied from the prototype. |
 | `docs/design.md` | Current rules and the roadmap. |
+| `docs/concept-art.png` | The original concept art ("Bits & Beats") the look is heading towards. |
 
 ## The prototype
 

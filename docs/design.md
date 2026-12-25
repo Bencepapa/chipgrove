@@ -37,6 +37,7 @@ Fields: Binary Forest (bits), Music Grove (notes), Pixel Quarry (pixels, sprites
   - +5 per spared tube
   - +1 per spared relay
   - +10 for a layout different from the designer's saved solution
+- **Stars:** ★★★ with no tubes, ★★ with 1–2, ★ with 3. The level card shows how many tubes the designer's solution used, so players know whether three stars are possible.
 - **Hints:** a part with an unconnected port is dimmed, and that port shows a pulsing `!`.
 
 ## Big map
@@ -47,6 +48,10 @@ Fields: Binary Forest (bits), Music Grove (notes), Pixel Quarry (pixels, sprites
   - drag a part back, or right-click it, to sell it for half price.
 - **Tubes:** $100 each; $50 back when one is removed.
 - **Orders** pay per item delivered, show FULL! when complete, then leave. New materials unlock as total earnings grow.
+
+## Look
+
+Target: `docs/concept-art.png`. So far: grass ground with field patches that have rims, parts drawn in 2.5D (front and side walls, lit roof, ground shadow, factory windows, chip legs on users), a spinning drill on miners, a smoking chimney on working factories, a status LED, thick glowing tubes with a flowing core and couplings, glowing items, production sparks, a confetti burst when a puzzle is solved, and a vignette on the puzzle board.
 
 ## Sound
 
