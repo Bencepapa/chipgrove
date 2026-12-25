@@ -55,6 +55,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 #status.bad{color:var(--bad)} #status.ok{color:var(--ok)}
 .ctls{display:flex;gap:4px;flex-wrap:wrap}
 .ctl,.btn{background:var(--deep);color:var(--ink);padding:5px 9px;font-size:12px;font-variant-numeric:tabular-nums}
+.vol{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ink)}.vol input{width:70px;accent-color:#FFD84A}
 .ctl[aria-pressed="true"]{background:var(--ink);color:var(--screen)}
 #solvedBar{align-self:stretch;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#1C1452;border:2px solid var(--ok);padding:10px 12px}
 #scoreTxt{font-size:13px;min-width:0;flex:1 1 240px;font-variant-numeric:tabular-nums}
@@ -145,6 +146,7 @@ textarea{resize:vertical;min-height:3.2em}
           <button class="ctl" id="sp2" aria-pressed="false">2×</button>
           <button class="ctl" id="sp4" aria-pressed="false">4×</button>
           <button class="ctl" id="sndBtn" aria-pressed="true">Sound on</button>
+          <label class="vol">Vol <input type="range" id="vol" min="0" max="1" step="0.05" aria-label="Volume"></label>
           <button class="ctl" id="reset">Clear board</button>
           <button class="ctl" id="tyRecenter" hidden>Recenter</button>
           <button class="ctl" id="tyHelpBtn" aria-pressed="false" aria-controls="tyHelp" hidden>? Help</button>
@@ -421,28 +423,83 @@ function setTycoonDefs(){TYPES={};inv={};let fi=0;for(const k in PRICE)TYPES[k]=
 const needOf=(T,i)=>(mode==='tycoon'||T.kind!=='user')?T.ports[i].need:1;
 
 /* ---------- sound: every production event lands on a 16th-note grid ---------- */
-const STEP=0.125, SCALE=[0,2,4,7,9];                // 120 BPM sixteenths, C major pentatonic (fits every key change below)
+let STEP=0.125; const SCALE=[0,2,4,7,9];                // 120 BPM sixteenths, C major pentatonic (fits every key change below)
 const SND_BASE={bit:72,byte:60,note:60,long:60,sid:48,char:84,sprite:0,petscii:79,anim:67,pixel:0,color:88,mchar:79,msprite:0};
-const BAR=STEP*16;                                   // one bar = 2 s
+let BAR=STEP*16;                                   // one bar = 2 s
 const SECTION=[0,0,5,-5];                            // shared progression: home, home, up a fourth, down a fourth, repeat
 const sectionShift=t=>SECTION[Math.floor(t/BAR+1e-6)%SECTION.length];
 // factory tunes (semitones above the root): do-do-mi-do-re-do-mi-do and two lines that harmonise with it
 const TUNES=[[0,0,4,0,2,0,4,0],[4,4,7,4,5,4,7,4],[7,7,12,7,9,7,11,7]];
 const PAD_TONES=[0,7,4,12];                          // chord tones for the 1st, 2nd, 3rd… byte latch pad
 let AC=null,master=null,modFilter=null,noiseBuf=null,soundOn=ls.get('bitfoundry.sound',true);
+let fxSend=null,duck=null,dlyL=null,dlyR=null,KEY=0,volume=+ls.get('chipgrove.volume',.7);
+// every puzzle level gets its own key and tempo; the big map plays in C at 120
+const LEVEL_KEYS=[0,-3,2,-5,5,-2,3,-4,1,4,-1,6],LEVEL_BPM=[120,112,126,116,124,108,120,128,114,122,118,130];
+function setMusic(key,bpm){KEY=key;STEP=15/bpm;BAR=STEP*16;if(dlyL){const t=AC.currentTime;dlyL.delayTime.setTargetAtTime(STEP*3,t,.05);dlyR.delayTime.setTargetAtTime(STEP*3,t,.05)}}
+const levelMusic=i=>setMusic(LEVEL_KEYS[i%LEVEL_KEYS.length],LEVEL_BPM[i%LEVEL_BPM.length]);
+const masterLevel=()=>.23*volume;
 const MOD_OPEN=16000;
 // sprite-factory wobble pattern: LFO rate in Hz (2 = quarter notes at 120 BPM) and pitch offset in semitones; each impulse advances one step
 const WOB=[{r:2,n:0},{r:4,n:0},{r:6,n:3},{r:8,n:5},{r:4,n:7},{r:2,n:3},{r:8,n:0},{r:6,n:-2}];
 const slotUse=new Map();
 function ensureAudio(){
   if(!soundOn)return;
-  if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.16;
-    const comp=AC.createDynamicsCompressor();master.connect(comp);comp.connect(AC.destination);
-    modFilter=AC.createBiquadFilter();modFilter.type='lowpass';modFilter.Q.value=6;modFilter.frequency.value=MOD_OPEN;modFilter.connect(master);
+  if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=masterLevel();
+    const comp=AC.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.18;master.connect(comp);comp.connect(AC.destination);
+    // voices -> shared wobble filter -> kick-ducked bus -> master; a send feeds a ping-pong delay and a small room
+    duck=AC.createGain();duck.connect(master);
+    modFilter=AC.createBiquadFilter();modFilter.type='lowpass';modFilter.Q.value=6;modFilter.frequency.value=MOD_OPEN;modFilter.connect(duck);
+    fxSend=AC.createGain();fxSend.gain.value=.32;modFilter.connect(fxSend);
+    dlyL=AC.createDelay(2);dlyR=AC.createDelay(2);dlyL.delayTime.value=dlyR.delayTime.value=STEP*3;
+    const fbL=AC.createGain(),fbR=AC.createGain(),dTone=AC.createBiquadFilter(),mrg=AC.createChannelMerger(2),dOut=AC.createGain();
+    fbL.gain.value=fbR.gain.value=.38;dTone.type='lowpass';dTone.frequency.value=2600;dOut.gain.value=.42;
+    fxSend.connect(dTone);dTone.connect(dlyL);dlyL.connect(fbL);fbL.connect(dlyR);dlyR.connect(fbR);fbR.connect(dlyL);
+    dlyL.connect(mrg,0,0);dlyR.connect(mrg,0,1);mrg.connect(dOut);dOut.connect(master);
+    const rev=AC.createConvolver(),rl=Math.floor(AC.sampleRate*1.6),ir=AC.createBuffer(2,rl,AC.sampleRate);
+    for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<rl;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/rl,3.2)}
+    rev.buffer=ir;const rOut=AC.createGain();rOut.gain.value=.5;fxSend.connect(rev);rev.connect(rOut);rOut.connect(master);
     noiseBuf=AC.createBuffer(1,Math.floor(AC.sampleRate*.25),AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch(e){AC=null;return}}
   if(AC.state==='suspended')AC.resume().catch(()=>{});
 }
-const mtof=m=>440*Math.pow(2,(m-69)/12);
+const mtof=m=>440*Math.pow(2,(m+KEY-69)/12);
+/* SID-style pulse: a saw minus a delayed saw is a pulse whose width is delay*f; moving the delay is pulse-width modulation */
+function pulseOsc(f,t,duty,duty2,dur){
+  const a=AC.createOscillator(),b=AC.createOscillator(),inv=AC.createGain(),dl=AC.createDelay(.05),sum=AC.createGain();
+  a.type=b.type='sawtooth';a.frequency.setValueAtTime(f,t);b.frequency.setValueAtTime(f,t);inv.gain.value=-1;sum.gain.value=.55;
+  dl.delayTime.setValueAtTime(duty/f,t);if(duty2!=null)dl.delayTime.linearRampToValueAtTime(duty2/f,t+dur);
+  a.connect(sum);b.connect(dl);dl.connect(inv);inv.connect(sum);
+  return{frequency:{setValueAtTime:(v,tt)=>{a.frequency.setValueAtTime(v,tt);b.frequency.setValueAtTime(v,tt)}},
+    delay:dl.delayTime,connect:n=>sum.connect(n),start:tt=>{a.start(tt);b.start(tt)},stop:tt=>{a.stop(tt);b.stop(tt)}}}
+/* the groove: kick, hats and a pulse bass join in as more parts are producing */
+const activity=new Map();let beatIdx=-1;
+const busyParts=()=>{const now=AC.currentTime;let n=0;for(const [k,v] of activity){if(now-v>4)activity.delete(k);else n++}return n};
+function drumKick(t){const o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(42,t+.12);
+  g.gain.setValueAtTime(.9,t);g.gain.exponentialRampToValueAtTime(.001,t+.28);o.connect(g);g.connect(master);o.start(t);o.stop(t+.3);
+  duck.gain.setValueAtTime(1,t);duck.gain.linearRampToValueAtTime(.55,t+.01);duck.gain.setTargetAtTime(1,t+.03,.07)}
+function drumNoise(t,hp,pk,len,dest){const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=noiseBuf;f.type='highpass';f.frequency.value=hp;
+  g.gain.setValueAtTime(pk,t);g.gain.exponentialRampToValueAtTime(.001,t+len);s.connect(f);f.connect(g);g.connect(dest||master);s.start(t);s.stop(t+len+.02)}
+function bassNote(t,m,len){const o=pulseOsc(mtof(m),t,.25,.45,len),lp=AC.createBiquadFilter(),g=AC.createGain();lp.type='lowpass';lp.Q.value=5;
+  lp.frequency.setValueAtTime(1400,t);lp.frequency.exponentialRampToValueAtTime(220,t+len);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5,t+.006);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(lp);lp.connect(g);g.connect(duck);o.start(t);o.stop(t+len+.02)}
+const BASS=[[0,0],[3,0],[6,7],[10,0],[12,12],[14,7]];
+function grooveTick(){
+  if(!soundOn||!AC||AC.state!=='running'||!duck)return;
+  const now=AC.currentTime,n=busyParts();
+  if(beatIdx<0||beatIdx*STEP<now)beatIdx=Math.ceil((now+.03)/STEP);
+  while(beatIdx*STEP<now+.12){const t=beatIdx*STEP,st=((beatIdx%16)+16)%16;
+    if(n>=1&&st%4===0)drumKick(t);
+    if(n>=2&&st%2===0)drumNoise(t,7000,st%4===2?.16:.07,.04);
+    if(n>=4)for(const [bs,iv] of BASS)if(bs===st)bassNote(t,36+iv+sectionShift(t),STEP*1.6);
+    if(n>=6){if(st===4||st===12)drumNoise(t,1500,.35,.14,fxSend);if(st===14)drumNoise(t,5000,.12,.18)}
+    beatIdx++}}
+/* solve fanfare: a rising arpeggio, then one chord stab per star */
+function fanfare(stars){
+  if(!soundOn||!AC||AC.state!=='running')return;
+  const t0=Math.ceil((AC.currentTime+.05)/STEP)*STEP,L=STEP*.75;
+  const note=(m,t,len,pk,d0,d1)=>{const o=pulseOsc(mtof(m),t,d0,d1,len),g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk,t+.006);
+    g.gain.setValueAtTime(pk,t+len*.6);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g);g.connect(modFilter);o.start(t);o.stop(t+len+.02)};
+  [60,64,67,72,76,79,84].forEach((m,i)=>note(m,t0+i*L,L*1.4,.3,.12,.4));
+  for(let s=0;s<Math.max(1,stars);s++){const t=t0+7*L+s*STEP*2;[72,76,79].forEach(m=>note(m+(s===2?5:0),t,STEP*(s===stars-1?6:1.7),.22,.5,.15))}}
 function sfx(mat,deg,make){
   if(!soundOn||!AC||AC.state!=='running')return;
   const t=Math.ceil((AC.currentTime+.02)/STEP)*STEP,key=t.toFixed(3);
@@ -457,9 +514,10 @@ function sfx(mat,deg,make){
     const s=AC.createBufferSource();s.buffer=noiseBuf;const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=make?1800:3200;f.Q.value=1.2;
     s.connect(f);f.connect(g);env(.002,make?.9:.5,make?.22:.08);s.start(t);s.stop(t+.25);return}
   const f0=mtof(SND_BASE[mat]+SCALE[deg%5]+12*(Math.floor(deg/5)%2));
-  const o=AC.createOscillator();
-  o.type={bit:'square',byte:'square',note:'triangle',long:'triangle',sid:'sawtooth',char:'sawtooth',petscii:'square',anim:'triangle',color:'sine',mchar:'sawtooth'}[mat]||'square';
-  o.frequency.setValueAtTime(f0,t);
+  const PW={bit:[.5,.2],byte:[.25,.5],petscii:[.12,.45],mchar:[.3,.1]}[mat];
+  const o=PW?pulseOsc(f0,t,PW[0],PW[1],.2):AC.createOscillator();
+  if(!PW)o.type={bit:'square',byte:'square',note:'triangle',long:'triangle',sid:'sawtooth',char:'sawtooth',petscii:'square',anim:'triangle',color:'sine',mchar:'sawtooth'}[mat]||'square';
+  if(!PW)o.frequency.setValueAtTime(f0,t);
   let out=o;
   if(mat==='sid'||mat==='char'){const lp=AC.createBiquadFilter();lp.type='lowpass';lp.Q.value=mat==='sid'?8:2;
     lp.frequency.setValueAtTime(mat==='sid'?2400:3000,t);lp.frequency.exponentialRampToValueAtTime(mat==='sid'?220:900,t+(mat==='sid'?.45:.1));o.connect(lp);out=lp}
@@ -498,7 +556,7 @@ function wobble(p){
   lfo.connect(dg);dg.connect(modFilter.frequency);
   modFilter.frequency.cancelScheduledValues(t);modFilter.frequency.setTargetAtTime(4800,t,.06);modFilter.frequency.setTargetAtTime(MOD_OPEN,t+dur-.2,.25);
   const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.42,t+.06);g.gain.setValueAtTime(.42,t+dur-.4);g.gain.linearRampToValueAtTime(0,t+dur);
-  o1.connect(lp);o2.connect(lp);lp.connect(g);g.connect(master);
+  o1.connect(lp);o2.connect(lp);lp.connect(g);g.connect(master);const ws=AC.createGain();ws.gain.value=.25;g.connect(ws);ws.connect(fxSend);
   const osc=[o1,o2,lfo];osc.forEach(x=>{x.start(t);x.stop(t+dur+.05)});
   p.wobNode={g,dg,osc};
 }
@@ -528,12 +586,15 @@ function pad(p){
   const g=AC.createGain(),lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=800;lp.Q.value=1;
   lp.connect(g);g.connect(modFilter);
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.2,t+.25);g.gain.setValueAtTime(.2,Math.max(t+.3,t+dur-.4));g.gain.linearRampToValueAtTime(0,t+dur);
-  [['square',1],['sawtooth',1.004]].forEach(([type,mul])=>{const o=AC.createOscillator();o.type=type;
+  [['pulse',1],['sawtooth',1.004]].forEach(([type,mul])=>{let o;
+    if(type==='pulse'){const f=mtof(root+sectionShift(t));o=pulseOsc(f,t,.3);const lfo=AC.createOscillator(),lg=AC.createGain();lfo.frequency.value=.35;lg.gain.value=.18/f;
+      lfo.connect(lg);lg.connect(o.delay);lfo.start(t);lfo.stop(t+dur+.05)}
+    else{o=AC.createOscillator();o.type=type}
     o.frequency.setValueAtTime(mtof(root+sectionShift(t))*mul,t);
     for(let bt=(Math.floor(t/BAR)+1)*BAR;bt<t+dur;bt+=BAR)o.frequency.setValueAtTime(mtof(root+sectionShift(bt))*mul,bt);
     o.connect(lp);o.start(t);o.stop(t+dur+.05);p.voices.push({o,g,start:t})});
 }
-function soundFor(p,T,it,make){if(p.deg==null)assignDeg(p);
+function soundFor(p,T,it,make){if(p.deg==null)assignDeg(p);if(AC)activity.set(p.id,AC.currentTime);
   if(make&&(it.mat==='sprite'||it.mat==='msprite'))wobble(p);
   else if(make&&(it.mat==='long'||it.mat==='sid'))melody(p,it.mat);
   else if(make&&it.mat==='byte')pad(p);
@@ -620,7 +681,7 @@ function layoutChanged(){
 function totalUsers(L){let t=0;for(const d of L.parts)if(d.kind==='user')t+=d.count;return t}
 function loadLevel(i){
   mode='puzzle';N=8;ls.set('bitfoundry.mode','puzzle');drag=null;pinch=null;
-  level=Math.max(0,Math.min(i,LEVELS.length-1));clearBoard();deps.clear();floats=[];
+  level=Math.max(0,Math.min(i,LEVELS.length-1));levelMusic(level);clearBoard();deps.clear();floats=[];
   const L=curL();
   for(const [m,x,y,w,h] of L.deps)for(let a=0;a<w;a++)for(let b=0;b<h;b++)if(x+a<N&&y+b<N)deps.set(K(x+a,y+b),m);
   if(selPart&&!L.parts.some(p=>p.id===selPart))selPart=null;
@@ -918,7 +979,7 @@ function clampCam(){const mw=N*cs;camX=Math.min(Math.max(camX,-W*.5),mw-W*.5);ca
 function centerView(){camX=N*cs/2-W/2;camY=N*cs/2-trayTop/2;clampCam()}
 function setZoom(z,sx,sy){if(mode!=='tycoon')return;z=Math.max(.35,Math.min(2.2,z));const wx=(sx+camX)/cs,wy=(sy+camY)/cs;zoom=z;cs=BASE*zoom;camX=wx*cs-sx;camY=wy*cs-sy;clampCam();tycDirty=true}
 function enterTycoon(){
-  mode='tycoon';editing=false;N=32;floats=[];drag=null;pinch=null;ls.set('bitfoundry.mode','tycoon');
+  mode='tycoon';setMusic(0,120);editing=false;N=32;floats=[];drag=null;pinch=null;ls.set('bitfoundry.mode','tycoon');
   clearBoard();deps.clear();
   renderModeChrome();
   const s=ls.get('bitfoundry.tycoon2',null);
@@ -1485,7 +1546,7 @@ function drawParticles(){for(const q of particles){const a=Math.max(0,Math.min(1
 /* called whenever a miner or factory makes something */
 function prodFx(p,T,it,make){const oi=T.outs[0];if(oi==null)return;const [x,y]=portCell(p,oi);const col=MATS[it.mat].color;
   if(make){p.bump=1;burst(x+.5,y+.5,col,10,1.6)}else burst(x+.5,y+.5,col,3,.9)}
-function celebrate(){const M=N;for(let i=0;i<70;i++){const col=C64PAL[(Math.random()*C64PAL.length)|0];particles.push({x:Math.random()*M,y:-.2-Math.random()*1.5,vx:(Math.random()-.5)*.6,vy:1+Math.random()*1.5,t:2.6,max:2.6,col,r:.06+Math.random()*.05})}}
+function celebrate(){fanfare(mode==='puzzle'?starsFor(edges.length):3);const M=N;for(let i=0;i<70;i++){const col=C64PAL[(Math.random()*C64PAL.length)|0];particles.push({x:Math.random()*M,y:-.2-Math.random()*1.5,vx:(Math.random()-.5)*.6,vy:1+Math.random()*1.5,t:2.6,max:2.6,col,r:.06+Math.random()*.05})}}
 const greyPulse=k=>{const v=Math.round(150+k*45);return `rgb(${v},${v},${v+8})`};
 function draw(){
   const ty=mode==='tycoon';
@@ -1689,6 +1750,7 @@ cv.addEventListener('pointerleave',()=>{if(!drag){hover=null;lastHoverSlot=null}
 function renderSnd(){$('sndBtn').textContent=soundOn?'Sound on':'Sound off';$('sndBtn').setAttribute('aria-pressed',String(soundOn))}
 $('sndBtn').onclick=()=>{soundOn=!soundOn;ls.set('bitfoundry.sound',soundOn);renderSnd();if(soundOn)ensureAudio();else if(AC)AC.suspend().catch(()=>{})};
 renderSnd();
+$('vol').value=volume;$('vol').oninput=e=>{volume=+e.target.value;ls.set('chipgrove.volume',volume);if(master)master.gain.setTargetAtTime(masterLevel(),AC.currentTime,.03)};
 addEventListener('pointerdown',ensureAudio,{capture:true});
 addEventListener('keydown',ensureAudio,{capture:true});
 $('reset').onclick=()=>{clearBoard();rebuildDefs();layoutChanged();barKey='';renderPanel();setStatus('Board cleared')};
@@ -1699,6 +1761,7 @@ function frame(t){const raw=Math.min(.05,(t-last)/1000);let dt=raw*speed;last=t;
   for(const f of floats)f.t-=raw;floats=floats.filter(f=>f.t>0);
   stepParticles(raw);for(const p of pieces)if(p.bump>0)p.bump=Math.max(0,p.bump-raw*3);
   if(mode==='puzzle')computeWorking();
+  grooveTick();
   draw();
   if(mode==='puzzle')updateBar();
   else if(tycDirty&&t-lastSave>3000){saveTycoon();tycDirty=false;lastSave=t}

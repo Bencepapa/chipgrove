@@ -63,6 +63,13 @@ Target: `docs/concept-art.png`. So far: grass ground with field patches that hav
   - sprite factories play a long wobble that filters every other sound until the next sprite.
 - **Progression:** a shared 4-bar chord progression keeps everything in key.
 
+- Mix: every voice goes through the shared wobble filter into a bus that ducks on each kick, then a compressor. A send feeds a dotted-eighth ping-pong delay and a short generated room reverb.
+- Groove: the more parts are producing (last 4 s), the more joins in — 1 part: kick on quarters; 2: hats on eighths; 4: a syncopated pulse bass following the chord progression; 6: clap on 2 and 4 plus an open hat.
+- SID-style pulse waves (saw minus delayed saw) with pulse-width sweeps for bit, byte, PETSCII and multicolor sounds; the byte-latch pad uses slow PWM.
+- Each puzzle level has its own key and tempo (108–130 BPM); the big map plays in C at 120.
+- Solving a level plays a rising arpeggio and one chord stab per star.
+- Volume slider next to the sound button (saved).
+
 ## Roadmap ideas
 
 1. **Circuit traces.** Material transport laid cell by cell at 90° and 45°, without crossings except at vias. Tubes become the expensive last resort.
