@@ -48,7 +48,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .tycoon aside{display:none}
 @media (max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
 #stage{min-width:0;position:relative;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
-#viewport{max-width:100%;align-self:stretch}
+#viewport{max-width:100%;align-self:stretch;position:relative}
+#viewport.crt::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(to bottom,rgba(0,0,0,.22) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 60%,rgba(0,0,20,.45) 100%);
+  mix-blend-mode:multiply;animation:crtflick 4s steps(40) infinite}
+#viewport.crt canvas{filter:saturate(1.15) contrast(1.05)}
+@keyframes crtflick{0%,100%{opacity:.95}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){#viewport.crt::after{animation:none}}
 #cv{display:block;touch-action:none;user-select:none;-webkit-user-select:none;max-width:100%}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;align-self:stretch}
 #status{font-size:13px;color:var(--ink);min-height:1.5em;flex:1 1 200px;min-width:0}
@@ -147,6 +153,7 @@ textarea{resize:vertical;min-height:3.2em}
           <button class="ctl" id="sp4" aria-pressed="false">4×</button>
           <button class="ctl" id="sndBtn" aria-pressed="true">Sound on</button>
           <label class="vol">Vol <input type="range" id="vol" min="0" max="1" step="0.05" aria-label="Volume"></label>
+          <button class="ctl" id="crtBtn" aria-pressed="false">CRT</button>
           <button class="ctl" id="reset">Clear board</button>
           <button class="ctl" id="tyRecenter" hidden>Recenter</button>
           <button class="ctl" id="tyHelpBtn" aria-pressed="false" aria-controls="tyHelp" hidden>? Help</button>
@@ -1458,8 +1465,8 @@ function drawTube(pts,mat,alpha,dashed,bad){
     path();ctx.strokeStyle=col;ctx.globalAlpha=alpha*.9;ctx.lineWidth=cs*.19;ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;return}
   ctx.save();ctx.translate(cs*.05,cs*.08);path();ctx.strokeStyle='rgba(4,10,4,.35)';ctx.lineWidth=cs*.36;ctx.stroke();ctx.restore(); // shadow
   path();ctx.strokeStyle='#120C36';ctx.lineWidth=cs*.36;ctx.stroke();                                             // casing
-  path();ctx.strokeStyle=col;ctx.globalAlpha=alpha*.62;ctx.lineWidth=cs*.25;ctx.stroke();                           // glass
-  ctx.globalAlpha=alpha*.55;path();ctx.strokeStyle='#FFFFFF';ctx.lineWidth=Math.max(1.5,cs*.06);
+  const light=mat==='byte'&&!bad;path();ctx.strokeStyle=col;ctx.globalAlpha=alpha*(light?.88:.62);ctx.lineWidth=cs*.25;ctx.stroke();                           // glass
+  ctx.globalAlpha=alpha*(light?.9:.55);path();ctx.strokeStyle=light?'#3A8CFF':'#FFFFFF';ctx.lineWidth=Math.max(1.5,cs*.06);
   ctx.setLineDash([cs*.1,cs*.22]);ctx.lineDashOffset=-clock*cs*SPD*.5;ctx.stroke();ctx.setLineDash([]);ctx.lineDashOffset=0; // flowing core
   ctx.globalAlpha=alpha;
   for(const q of [pts[0],pts[pts.length-1]]){ctx.beginPath();ctx.arc(q[0]*cs,q[1]*cs,cs*.2,0,7);ctx.fillStyle='#120C36';ctx.fill();
@@ -1525,7 +1532,7 @@ function ghostInfo(d){
 function freeCell(p,T){const pc=new Set(T.ports.map(q=>q.c));const i=p.cells.findIndex((c,j)=>!pc.has(j));return i<0?null:p.cells[i]}
 function drawRoof(p,T){const s=cs;if(s<18||!p.st)return;const st=p.st;
   if(T.kind==='miner'){const c=freeCell(p,T)||p.cells[0],one=!freeCell(p,T);
-    const x=(p.x+c[0]+(one?.8:.5))*s,y=(p.y+c[1]+(one?.2:.42))*s,r=s*(one?.13:.22),busy=T.outs.length&&st.out.length<2;
+    const x=(p.x+c[0]+.79)*s,y=(p.y+c[1]+.22)*s,r=s*.15,busy=T.outs.length&&st.out.length<2;
     const a=(st.spin=(st.spin||0)+(busy?.25:0));
     ctx.fillStyle='#1A1440';ctx.beginPath();ctx.arc(x,y,r*1.15,0,7);ctx.fill();
     ctx.strokeStyle='#E8E4FF';ctx.lineWidth=Math.max(1.5,r*.32);ctx.lineCap='round';ctx.beginPath();
@@ -1535,7 +1542,9 @@ function drawRoof(p,T){const s=cs;if(s<18||!p.st)return;const st=p.st;
     ctx.fillStyle='#2A2238';ctx.fillRect(x-w/2,y,w,h);ctx.fillStyle='#4A3F5E';ctx.fillRect(x-w/2-1,y,w+2,Math.max(2,h*.22));
     if(st.proc>0&&Math.random()<.08)particles.push({x:x/s,y:y/s,vx:(Math.random()-.5)*.15,vy:-.5-Math.random()*.3,t:1.4,max:1.4,smoke:1,r:.07})}}
   if(T.kind!=='user'){const c=p.cells[0],lx=(p.x+c[0]+.13)*s,ly=(p.y+c[1]+.13)*s,on=isPuzzle()?workSet.has(p.id):true;
-    ctx.fillStyle=on?(Math.sin(clock*8+p.id)>-.6?'#7CFF6A':'#2E7A28'):'#FF5A4A';ctx.fillRect(lx-2,ly-2,4,4)}}
+    const lr=Math.max(2.5,s*.06);ctx.fillStyle='#120C36';ctx.beginPath();ctx.arc(lx,ly,lr+1.5,0,7);ctx.fill();
+    const lc=on?(Math.sin(clock*8+p.id)>-.6?'#7CFF6A':'#2E7A28'):'#FF5A4A';ctx.fillStyle=lc;ctx.beginPath();ctx.arc(lx,ly,lr,0,7);ctx.fill();
+    if(lc!=='#2E7A28'){ctx.globalAlpha=.35;ctx.beginPath();ctx.arc(lx,ly,lr*2.2,0,7);ctx.fill();ctx.globalAlpha=1}}}
 let particles=[];
 function burst(x,y,col,n,spd){for(let i=0;i<n;i++){const a=Math.random()*7,v=spd*(.4+Math.random());particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-spd*.6,t:.6+Math.random()*.4,max:1,col,r:.035+Math.random()*.03})}}
 function stepParticles(dt){for(const q of particles){q.t-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;if(q.smoke){q.r+=dt*.06;q.vx*=.98}else q.vy+=dt*3.2}
@@ -1751,6 +1760,9 @@ function renderSnd(){$('sndBtn').textContent=soundOn?'Sound on':'Sound off';$('s
 $('sndBtn').onclick=()=>{soundOn=!soundOn;ls.set('bitfoundry.sound',soundOn);renderSnd();if(soundOn)ensureAudio();else if(AC)AC.suspend().catch(()=>{})};
 renderSnd();
 $('vol').value=volume;$('vol').oninput=e=>{volume=+e.target.value;ls.set('chipgrove.volume',volume);if(master)master.gain.setTargetAtTime(masterLevel(),AC.currentTime,.03)};
+let crtOn=ls.get('chipgrove.crt',false);
+function renderCrt(){$('viewport').classList.toggle('crt',crtOn);$('crtBtn').setAttribute('aria-pressed',String(crtOn))}
+$('crtBtn').onclick=()=>{crtOn=!crtOn;ls.set('chipgrove.crt',crtOn);renderCrt()};renderCrt();
 addEventListener('pointerdown',ensureAudio,{capture:true});
 addEventListener('keydown',ensureAudio,{capture:true});
 $('reset').onclick=()=>{clearBoard();rebuildDefs();layoutChanged();barKey='';renderPanel();setStatus('Board cleared')};

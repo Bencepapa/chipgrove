@@ -53,6 +53,9 @@ Fields: Binary Forest (bits), Music Grove (notes), Pixel Quarry (pixels, sprites
 
 Target: `docs/concept-art.png`. So far: grass ground with field patches that have rims, parts drawn in 2.5D (front and side walls, lit roof, ground shadow, factory windows, chip legs on users), a spinning drill on miners, a smoking chimney on working factories, a status LED, thick glowing tubes with a flowing core and couplings, glowing items, production sparks, a confetti burst when a puzzle is solved, and a vignette on the puzzle board.
 
+- Miner drills sit in the top-right corner of a free cell so the part label stays readable; status LEDs are round with a glow; byte tubes are bright glass with a blue flow line.
+- Optional CRT look (scanlines, vignette, slight flicker) behind the CRT button, saved per browser.
+
 ## Sound
 
 - **Clock:** every production event lands on a 16th-note grid at 120 BPM.
